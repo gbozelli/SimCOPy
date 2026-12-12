@@ -1,5 +1,5 @@
-"""Contexto: grade + aleatoriedade injetada. Substitui o np.random.seed global
-que acoplava payload, sincronismo e ruido no mesmo stream (F-4)."""
+"""Contexto comum à toda simulação. Constituído pela
+grade temporal e seed que gera ruído/aleatoriedade"""
 
 from __future__ import annotations
 from dataclasses import dataclass
@@ -22,11 +22,9 @@ class SimContext:
             self.root_seed, spawn_key=tuple(_stable_key(k) for k in keys)))
 
 def rng_from_seed(seed: int, *keys: int | str) -> np.random.Generator:
-    """Stream que depende só de `seed` e das chaves, não da semente raiz.
-
-    É o dos bits de cada canal: a semente do canal define os bits (como o RandomNumberSeed do
-    VPI) e a semente raiz define os ruídos (decisão de 2026-11-12). Trocar root_seed muda os
-    ruídos e mantém os bits.
+    """
+    Stream que depende só de seed de geração e das chaves, não da seed raiz.
+    A seed do canal define os bits e a seed raiz define os ruídos.
     """
     return np.random.default_rng(np.random.SeedSequence(
         seed, spawn_key=tuple(_stable_key(k) for k in keys)))

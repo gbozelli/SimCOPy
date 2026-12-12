@@ -283,7 +283,86 @@ raciocínio, estão em `docs/duvidas_abertas.md` (número da dúvida entre parê
 | A generalização do fator Q para PAM e a BER aproximada do QAM quadrado não estão no Agrawal | `kernels/decision.py`, `kernels/demodulation.py` |
 | O mapeamento do 64QAM estende a regra do 16QAM | `kernels/mapping.py`, dúvida 69 |
 
-## 5. Onde está cada coisa
+## 5. Valores e escolhas por campo (`core/` e `config/`)
+
+Os comentários de `core/` e `config/` foram enxugados em 2026-12-10. O que eles diziam sobre a origem
+de cada valor está aqui. O texto original está no commit `0709a8d` (GitHub).
+
+### 5.1 `core/`
+
+| Onde | O que | Base |
+|---|---|---|
+| `units.py` | Dono único das constantes. No código antigo, λ₀ aparecia em 17 lugares e c = 3e8 em 4 | arquitetura |
+| `units.py`, `db_per_m_to_np_per_m` | α de **potência** (ln10/10), não de amplitude | [A] cap. 2 |
+| `units.py`, β₂ | β₂ = −Dλ²/(2πc) | [A] cap. 2 |
+| `units.py`, β₃ | S = (2πc/λ²)²β₃ + (4πc/λ³)β₂, logo β₃ = (S + 2D/λ)·[λ²/(2πc)]² | [A] Eq. 2.3.13 |
+| `units.py`, γ | γ = 2πn₂/(λA_eff) | [A] cap. 2 |
+| `grid.py` | Grade única. No código antigo, cada função reconstruía t e f com convenções diferentes (t[1]−t[0] num lugar, t[2]−t[1] em outro) | arquitetura |
+| `grid.py`, `optical_frequency` | Portadora exp(−iω₀t): o bin +f está em f₀ − f, então a frequência óptica relativa é −freq. Positivo = azul | [A] Eq. 2.4.3 e 2.4.5; [G] dúvida 1 (2026-10-22) |
+| `context.py` | Substitui o `np.random.seed` global, que misturava bits, sincronismo e ruído no mesmo gerador (F-4) | arquitetura |
+| `context.py`, `rng_from_seed` | A semente do canal define os bits (como o `RandomNumberSeed` do VPI) e a semente raiz define os ruídos: trocar `root_seed` muda os ruídos e mantém os bits | [G] dúvidas 8 e 49 (2026-11-12) |
+| `signals.py` | Tipos de sinal | arquitetura, seção 4.2.1 (D-13) |
+| `signals.py`, `Waveform` | Sinal elétrico real guardado como complexo de parte imaginária nula | D-5 |
+| `signals.py`, `Waveform.f0` | Desvio, em relação ao centro da banda, da frequência em que o envelope está referenciado. Na saída do transmissor é o desvio do canal; depois do mux, 0 | [G] dúvida 2 (2026-11-12) |
+| `signals.py`, `Waveform.power` | Soma todas as polarizações. Corrige C-5: o código antigo somava a polarização X duas vezes | arquitetura |
+| `signals.py`, `Waveform.require` | Único uso legítimo de `domain`: conferir a entrada, nunca escolher a física | arquitetura |
+| `signals.py`, `DigitalSignal` | Sinal na taxa do DSP, fora da grade global (no VPI, 2 amostras por símbolo e 12 bits, contra 16 da grade). Não tem `f0`: depois da detecção o sinal está em banda base em relação ao LO, e o desvio residual é conteúdo do sinal, que o DSP estima. A quantização é feita pelo ADC; `resolution_bits` só registra se já foi feita | [V] `Rx_DualPol`; arquitetura |
+
+### 5.2 `config/`
+
+| Onde | O que | Base |
+|---|---|---|
+| `io.py`, `_num` | O PyYAML (YAML 1.1) lê `59.84e9` como texto; só `59.84e+9` vira número. Por isso o `_num` converte | PyYAML |
+| `io.py`, `_only` | Recusa chave desconhecida em vez de descartá-la em silêncio | issue #9 |
+| `io.py`, `_read` | JSON é escolhido pela extensão `.json`; o resto é YAML | Escolha |
+| `simulation.py` | Separa *como* simular de *o que* simular. A taxa de amostragem é uma só no sistema inteiro | PR-2 da arquitetura |
+| `simulation.py`, `broadening_margin = 1.2` | Margem de alargamento espectral na regra de Nyquist, constante configurável | D-6 |
+| `resolve.py` | Grandezas derivadas são calculadas e registradas, nunca aceitas como entrada. No código antigo, {taxa de símbolos, SpS, ts, fs} tinha um grau de liberdade, mas cinco funções recebiam SpS e ts separados, sem conferir que ts·SpS = 1/taxa | arquitetura, seção 4.5.2 |
+| `resolve.py`, `samples_per_symbol` | Inteiro: sem reamostragem fracionária | D-4 |
+| `resolve.py`, `beta3` | 0 quando a fibra não tem `dispersion_slope` | [G] dúvidas 35 e 68 |
+| `resolve.py`, laser de equações de taxa | A frequência óptica vem do canal (λ tem um dono só). τ_p, limiar e eficiência (η_int = 1) pelas Eq. 3.3.4, 3.3.6 e 3.3.10. R_sp = n_sp·G no limiar, com G = 1/τ_p (como nos Ex. 3.10 e 3.14, R_sp = 2/τ_p), dividido por V para a forma em densidade | [A]; `docs/laser.md`, seções 3.2, 3.5 e 3.6; decisão de 2026-10-16 |
+| `resolve.py`, `edge_guard_symbols` | Símbolos descartados em cada borda da janela na medida | `docs/sistema_imdd.md`, seção 3; `docs/mapa_arquitetura.md`, 5.7 |
+| `system.py` | Uniões discriminadas em `kind`: o estado inválido fica irrepresentável. Escrever `vpi` (V_π) num canal de modulação direta não é erro de validação: o campo não existe ali | arquitetura, seção 4.6.1 |
+| `system.py`, `BPSK` | Aula: "coerente digital, inicialmente BPSK" | [Aula], [G] dúvida 53 |
+| `system.py`, `CWLaserConfig` | Laser quase monocromático (modelo B) | `docs/laser.md`, seção 2 |
+| `system.py`, `RateEquationLaserConfig` | Equações de taxa em densidade. Só entradas físicas; o resto é derivado em `resolve.py` (decisão de 2026-10-08). Sem valores padrão: nenhum parâmetro tem valor típico único na literatura | `docs/laser.md`, 3.6; [G] dúvida 5a |
+| `system.py`, `MZMConfig.s21_bandwidth = None` | Banda infinita, como o VPI. Com banda: Bessel de ordem 3 (`s21_order`) | [V]; [G] dúvida 13, M5 (2026-10-22) |
+| `system.py`, `IQImpairments` | Desequilíbrios deliberados do arquivo de referência: são o termo dominante da curva entre 8 e 15 dBm (piso de 19,12 dB). `gain_imbalance_db` com padrão 0 | arquitetura, seção 14.14 e C-25; [G] dúvida 18 (2026-10-22) |
+| `system.py`, `PhotodiodeConfig.thermal_noise_density = 5.76e-12` | A/√Hz, unilateral: σ_T² = i_n²·banda. Eq. 4.4.9 com R_L = 1 kΩ, F_n = 2 e T = 300 K. O VPI usa 10 pA/√Hz (só nos exemplos) | [A] Eq. 4.4.9; [G] dúvida 26 (2026-11-16) |
+| `system.py`, `PhotodiodeConfig.bandwidth_factor = 1.15`, `filter_type = "bessel"` | Banda = 1,15 × taxa de símbolos; Bessel pela fase linear | C-22 e C-21 da arquitetura; [G] dúvida 27 |
+| `system.py`, `ADCConfig` | `resolution_bits = 0`: só amostra. `full_scale_rms`: fundo de escala em múltiplos do valor rms de cada componente (o `Range = 1.0` do VPI não diz a escala) | [V]; [G] dúvida 65 (em aberto) |
+| `system.py`, `ElectricalFilterConfig` | Passa-baixas do acionamento IMDD (aula: "não se usa Nyquist, e sim um filtro de Bessel"). Banda de −3 dB = `bandwidth_factor` × taxa, aplicada na FFT com a mesma função do fotodetector. Ordem e banda sem padrão | [Aula]; [G] dúvida 50 |
+| `system.py`, `DirectModulation` | I(t) = I_th·(`bias_ratio` + `modulation_ratio`·x(t)), x(t) em [0, 1]. Sem padrões | `docs/laser.md`, passo 8; [G] dúvida 5a |
+| `system.py`, `ExternalModulation.drive_amplitude = 0.25` | x(t) em [0, 1] vira a tensão de cada braço v = `drive_amplitude`·V_π·(2x − 1). Com V_b = V_π/2, 0,25 leva o OOK de nulo a pico | `docs/moduladores.md`; notebook 07; [G] dúvida 11 |
+| `system.py`, `IMDDTransmitter.frontend` | Padrão: modulação externa, porque a direta exige os 13 parâmetros do laser de equações de taxa, que não têm valor padrão | [G] dúvida 5b, opção B |
+| `system.py`, `IMDDTransmitter.rolloff` | Só a regra de Nyquist usa; o pulso do IMDD é o filtro do driver | [G] dúvida 50 |
+| `system.py`, `OpticalFilterConfig` | Filtro do demux, banda de 3 dB centrada no canal. `rectangular` é a máscara do professor; `supergaussian` exige a ordem (1 = gaussiana). Sem padrões | [P]; [V]; [G] dúvida 30 |
+| `system.py`, `CoherentTransmitter.drive_depth = 1.0` | Excursão do campo de cada MZM nos níveis externos da constelação (1 = de −1 a 1, o MZM inteiro). Sem fonte para o valor (o VPI só tem `Renormalize = On`) | `docs/sistema_coerente.md`, seção 2; [G] dúvida 56 |
+| `system.py`, `CoherentTransmitter.predistortion = True` | Arco-seno, como o `PreDistortion = Yes` do VPI | [V]; [G] dúvida 14, M6 (2026-10-22) |
+| `system.py`, `CoherentTransmitter.pulse` | Cosseno levantado inteiro (professor, `DAC_Nyquist`) ou a raiz dele (VPI, `NyquistResponse = squareRootRaisedCosine`), que pede o filtro casado no receptor | [P]; [V] |
+| `system.py`, `DSPConfig.mode` | `data_aided` usa os símbolos transmitidos (marco anterior ao DSP cego); `blind` passa pelo ADC e pelo receptor cego, e só a medida usa os dados | roteiro antigo, tarefa 6; `docs/sistema_coerente.md`, seções 11 e 12 |
+| `system.py`, `DSPConfig.equalizer_taps = 7` | A 2 amostras por símbolo, como o MIMO do VPI | [V] `TDE_MIMO` |
+| `system.py`, `DSPConfig.phase_window = 21` | O VPI tem `NPreSymbols = 21` de cada lado (janela de 43, medida nas constelações). O padrão 21 é a janela inteira, não a do VPI. No modo cego, 21 símbolos deixam a busca de fase saltar 90° abaixo de ~13 dB de SNR | [V]; [M] `docs/replicacao_vpi_diario.md` |
+| `system.py`, `DSPConfig.rde_iterations = 0` | Etapa dirigida por raio desligada: com 13 dB de SNR atrapalhou a convergência de uma polarização; o ajuste por decisão a dispensa | [M] 2026-11-16 |
+| `system.py`, `DSPConfig.test_angles = 64` | Ângulos da busca cega de fase | [V] `NbTestAngles` |
+| `system.py`, `DSPConfig.frequency_offset = False` | Estágio cego pela quarta potência, antes do filtro casado. Desligado: a medida estima o desvio com os símbolos conhecidos, e a raia da quarta potência do 16QAM é fraca | [Sa10]; `kernels/dsp.py`, `timing_and_frequency` |
+| `system.py`, `DSPConfig.matched_filter` | Só faz sentido com `tx.pulse = "root_raised_cosine"` | — |
+| `system.py`, `CoherentReceiver.lo_frequency_offset` | Fica no receptor, não no nível comum do canal | D-20 |
+| `system.py`, `CoherentReceiver.lo_source` | `free`: laser próprio (largura de linha e desvio do LO). `tx_laser`: cópia do laser do transmissor, homodino ideal | [G] dúvida 54 (2026-11-14) |
+| `system.py`, `CoherentReceiver.optical_filter_order = 3` | Filtro do canal antes do receptor, com mais de um canal: supergaussiano de banda `optical_bandwidth` (70 GHz), como o `FilterOpt` do VPI | [V] |
+| `system.py`, `CoherentReceiver.dsp = None` | Sem DSP: uma polarização, sem fibra ou com fibra compensadora | — |
+| `system.py`, `IMDDChannel.modulation = OOK` | OOK é o padrão, PAM4 é bônus. Não há campo `pol`: IMDD é sempre SP | [G] dúvida 51 (2026-11-16); D-15 |
+| `system.py`, `BirefringenceConfig` | 0,1 ps/√km e 50 m, valores do arquivo do VPI | D-17, D-18 |
+| `system.py`, `FiberConfig.dispersion_slope` | S = dD/dλ no centro da banda; 0,08 ps/(nm²·km) = 0,08e3 s/m³ na fibra do VPI. Com S = 0, β₃ não é zero (sobra 2D/λ); `None` desliga β₃ | [A] Eq. 2.3.13; [V] |
+| `system.py`, `AmplifierConfig.output_power` | W por canal; o total é N canais × esse valor | [G] dúvida 3 (2026-10-22) |
+| `system.py`, `AmplifierConfig.saturation_power` | g = g₀/(1 + P/P_s); `None` = sem saturação. Só no modo `fixed_gain`, em que `gain_db` é o ganho de pequeno sinal | [A] Exercício 7.2; decisão de 2026-11-12 |
+| `system.py`, `LinkConfig.booster` | Antes da fibra; define a potência de lançamento | — |
+| `system.py`, `MuxConfig` | Padrão: soma ideal, sem filtro nem perda (código do professor). Com `optical_filter`, filtro por canal e perda `insertion_loss_db`, como o `WDM_MUX_N_1` do VPI (gaussiano de ordem 3, 70 GHz, 3 dB) | [P]; [V]; [G] dúvida 29 (2026-11-12) |
+| `system.py`, `center_wavelength` | Derivado, nunca guardado: λ = c/f, com `center_frequency` como único dono | arquitetura |
+| `system.py`, `channel_offsets` | `f0` fica no nível comum do canal: o mux precisa da grade inteira | D-20 |
+| `system.py`, `link_is_vectorial` | O enlace não escolhe SP ou DP: descobre a partir dos canais | arquitetura, seção 4.4.1 |
+
+## 6. Onde está cada coisa
 
 | Documento | Conteúdo |
 |---|---|

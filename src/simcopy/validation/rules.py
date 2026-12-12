@@ -1,5 +1,7 @@
-"""Invariantes checados na construcao, antes de alocar qualquer array (PR-3).
-Todos os validadores rodam e devolvem TODAS as violacoes, nao so a primeira."""
+"""
+Invariantes checados na construção.
+Todos os validadores rodam e devolvem todas as violações.
+"""
 from __future__ import annotations
 import numpy as np
 from ..config.system import SystemConfig
@@ -10,7 +12,7 @@ from .base import Violation, Severity, ValidationFailed
 def _tx_rolloff(c) -> float:
     return getattr(c.tx, "rolloff", 0.2)
 
-def nyquist_satisfied(system, simulation, res):
+def nyquist_satisfied(system, simulation, res): # res n é necessario aqui
     v = []
     edge = max(abs(f0) + c.symbol_rate * (1 + _tx_rolloff(c)) / 2
                for c, f0 in zip(system.channels, system.channel_offsets()))
@@ -61,7 +63,7 @@ def ssfm_step_resolves_nonlinearity(system, simulation, res):
     if p is None:
         return v
     for i, (span, rf) in enumerate(zip(system.link.spans, res.fibers)):
-        if rf.gamma == 0.0:              # sem Kerr: comprimento nao linear infinito
+        if rf.gamma == 0.0:              # sem Kerr: comprimento não linear infinito
             continue
         l_nl = 1.0 / (rf.gamma * p)
         if simulation.ssfm_max_step > 0.1 * l_nl:
@@ -81,10 +83,10 @@ def window_fits_symbols(system, simulation, res):
     return v
 
 def dsp_rate_divides_simulation_rate(system, simulation, res):
-    """A saida do ADC (taxa do DSP) tem que ser obtida da grade por dizimacao
-    inteira. Com SpS da grade = 16 e do DSP = 2, o fator e 8. Se o SpS do DSP nao
-    divide o da grade, o ADC precisaria de reamostragem fracionaria, que [D-4]
-    deixou fora da v1."""
+    """
+    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira. 
+    ADC não possui reamostragem fracionária.
+    """
     v = []
     for c, rc in zip(system.channels, res.channels):
         dsp = c.rx.adc.samples_per_symbol
@@ -100,11 +102,10 @@ def dsp_rate_divides_simulation_rate(system, simulation, res):
 MIN_MEASURED_SYMBOLS = 100
 
 def edge_guard_fits_window(system, simulation, res):
-    """A medida de um canal IMDD descarta edge_guard_symbols simbolos em cada borda da janela,
-    contaminados pela emenda da janela periodica (config/resolve.py; docs/sistema_imdd.md,
-    secao 3). Sem simbolos sobrando nao ha medida (erro). Com menos de MIN_MEASURED_SYMBOLS,
-    cerca de 50 por nivel, o desvio de cada nivel sai com erro relativo acima de 1/sqrt(2*50) =
-    10 % (aviso)."""
+    """
+    O canal IMDD descarta símbolos na borda.
+    Pode ocorrer de muitos símbolos serem descartados.
+    """
     v = []
     for c, rc in zip(system.channels, res.channels):
         if c.kind != "imdd":
@@ -125,8 +126,9 @@ def edge_guard_fits_window(system, simulation, res):
     return v
 
 def channel_seeds_are_distinct(system, simulation, res):
-    """Canais com a mesma semente transmitem os mesmos bits: era o defeito do rascunho, em que os
-    4 canais WDM carregavam a mesma sequencia (correcao C-1)."""
+    """
+    Canais com a mesma 'seed' transmitem os mesmos bits.
+    """
     seen = {}
     v = []
     for c in system.channels:
@@ -139,10 +141,12 @@ def channel_seeds_are_distinct(system, simulation, res):
     return v
 
 def coherent_needs_carrier_recovery(system, simulation, res):
-    """O receptor coerente ainda nao tem recuperacao de portadora (docs/sistema_coerente.md,
+    """
+    O receptor coerente não tem recuperacao de portadora (docs/sistema_coerente.md,
     secao 6): a medida so tira uma rotacao constante da constelacao. Com oscilador local livre
     (ruido de fase proprio) ou com desvio de frequencia, a constelacao gira e a BER medida nao
-    representa o enlace. Aviso, nao erro: o sinal continua valido para ver o batimento."""
+    representa o enlace. Aviso, nao erro: o sinal continua valido para ver o batimento.
+    """
     v = []
     for c in system.channels:
         if c.kind != "dcs" or c.rx.dsp is not None:      # com rx.dsp a portadora e recuperada
@@ -160,10 +164,12 @@ def coherent_needs_carrier_recovery(system, simulation, res):
     return v
 
 def coherent_mzm_at_null(system, simulation, res):
-    """No coerente cada MZM do modulador em quadratura trabalha no nulo, V_b = V_pi (Agrawal,
-    secao 10.1.2; o professor usa Vpi = Vbias no `DPQAM_transmitter`). `vbias` continua sendo um
-    parametro com esse significado, e esta regra exige vbias = vpi (duvida 10, opcao a, resposta
-    de 2026-11-16). O padrao de MZMConfig, vbias = vpi/2, e a quadratura do IMDD."""
+    """
+    No coerente cada MZM do modulador em quadratura trabalha no nulo. 
+    `vbias` continua sendo um parametro com esse significado, e esta regra exige vbias = vpi 
+    (duvida 10, opcao a, respostade 2026-11-16). 
+    O padrao de MZMConfig, vbias = vpi/2, e a quadratura do IMDD.
+    """
     v = []
     for c in system.channels:
         if c.kind != "dcs":
@@ -180,12 +186,13 @@ SBS_THRESHOLD = 5e-3          # W
 SBS_LONG_FIBER = 10e3         # m
 
 def imdd_power_below_brillouin(system, simulation, res):
-    """Nota da aula "IMDD < 5 mW" (duvida 42, resposta de 2026-11-16: e potencia, aviso na
-    montagem). Agrawal, secoes 2.6.1 e 6.3: o limiar do espalhamento Brillouin estimulado e da
-    ordem de 5 mW por canal em fibras longas (> 10 km), e sobe para perto de 50 mW em 1 km. O
-    simulador nao tem Brillouin: acima do limiar a potencia que chega ao fim da fibra seria menor
-    do que a simulada. So confere as potencias que a configuracao impoe (launch_power do canal e
-    output_power dos amplificadores, por canal)."""
+    """
+    Limiar do espalhamento Brillouin estimulado.
+    5 mW por canal para fibras maiores que 10 km, 50 mW para 1 km.
+    Simulador não tem Brillouin, 
+    acima do limiar a potencia que chega ao fim da fibra seria menordo que a simulada. 
+    Só confere as potencias que a configuracao impoe
+    """
     if not any(c.kind == "imdd" for c in system.channels) or not system.link.spans:
         return []
     v = []

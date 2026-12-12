@@ -1,18 +1,29 @@
-"""Leitura de YAML: tx e rx dentro de cada canal, ancoras, coerencia f/lambda."""
-import textwrap
+from operator import attrgetter
+from pathlib import Path
 import pytest
-from simcopy.testing import approx
-from simcopy.config.io import load
-from simcopy.config.system import ConfigError
+import yaml
+from simcopy.config.io import load, _num, _center_frequency, _laser
+from simcopy.config.system import (CoherentChannel, IMDDChannel, DirectModulation,
+                                   ExternalModulation, ConfigError)
+from simcopy.core.units import C_LIGHT, dbm_to_w
 
-BASE = """
+DATA = Path(__file__).parent / "test_files_yaml"
+
+MINIMAL = {
+    "system": {
+        "channels": [{"index": 0, "kind": "dcs", "modulation": "16QAM",
+                      "symbol_rate": 59.84e9, "seed": 0}],
+        "link": {"spans": [{"fiber": {"length": 80e3}}]},
+    },
+    "simulation": {"samples_per_symbol": 16, "n_symbols": 1024},
+}
+
+ANCHORS = """
 defaults:
   tx: &tx {laser: {power: 1.0e-3, linewidth: 500.0e3}, rolloff: 0.18}
 system:
-  {centro}
   channels:
-    - {index: 0, kind: dcs, modulation: 16QAM, pol: DP, symbol_rate: 59.84e9,
-       seed: 0, tx: *tx}
+    - {index: 0, kind: dcs, modulation: 16QAM, pol: DP, symbol_rate: 59.84e9, seed: 0, tx: *tx}
     - index: 1
       kind: dcs
       modulation: 16QAM
@@ -27,24 +38,300 @@ system:
 simulation: {samples_per_symbol: 16, n_symbols: 1024}
 """
 
-def _load(tmp_path, centro="center_frequency: 193.7e12"):
+
+def _write(tmp_path, cfg):
     p = tmp_path / "c.yaml"
-    p.write_text(BASE.replace("{centro}", centro))
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     return load(p)
 
-def test_transmissor_fica_dentro_do_canal(tmp_path):
-    s, _ = _load(tmp_path)
-    assert s.channels[0].tx.laser.linewidth == 500e3
+def _with(cfg, path, value):
+    """Copia `cfg` trocando o valor em `path` (lista de chaves e índices)."""
+    out = yaml.safe_load(yaml.safe_dump(cfg))
+    d = out
+    for k in path[:-1]:
+        d = d[k]
+    d[path[-1]] = value
+    return out
 
-def test_sobrescrita_local_de_um_canal(tmp_path):
-    s, _ = _load(tmp_path)
-    assert s.channels[1].tx.laser.linewidth == 100e3       # sobrescrito
-    assert s.channels[1].tx.rolloff == 0.18                # herdado da ancora
+@pytest.mark.parametrize("x, key, exp", [
+    ("59.84e9", None, 59.84e9),
+    ("1e-3", None, 1e-3),
+    ("-2.5", None, -2.5),
+    ("16QAM", None, "16QAM"),
+    ("DP", None, "DP"),
+    (75e9, None, 75e9),
+    ("1024", "n_symbols", 1024),
+    (16.0, "samples_per_symbol", 16),
+    ("7", "root_seed", 7),
+])
+def test_num_scalars(x, key, exp):
+    out = _num(x, key)
+    assert out == exp
+    assert type(out) is type(exp)
 
-def test_aceita_comprimento_de_onda_no_lugar_da_frequencia(tmp_path):
-    s, _ = _load(tmp_path, "center_wavelength: 1550.0e-9")
-    assert s.center_wavelength == approx(1550e-9)
+@pytest.mark.parametrize("x, exp", [
+    (["59.84e9", "1e3"], [59.84e9, 1e3]),
+    ({"symbol_rate": "59.84e9", "modulation": "QPSK"}, {"symbol_rate": 59.84e9, "modulation": "QPSK"}),
+    ({"a": {"n_symbols": "1024", "b": ["2e3"]}}, {"a": {"n_symbols": 1024, "b": [2e3]}}),
+])
+def test_num_nested(x, exp):
+    assert _num(x) == exp
 
-def test_recusa_frequencia_e_lambda_incoerentes(tmp_path):
+@pytest.mark.parametrize("section, exp", [
+    ({}, 193.7e12),
+    ({"center_frequency": 193.4e12}, 193.4e12),
+    ({"center_wavelength": 1550e-9}, C_LIGHT / 1550e-9),
+    ({"center_frequency": C_LIGHT / 1550e-9, "center_wavelength": 1550e-9}, C_LIGHT / 1550e-9),
+    ({"center_frequency": 193.7e12, "center_wavelength": C_LIGHT / 193.7e12}, 193.7e12),
+])
+def test_center_frequency(section, exp):
+    assert _center_frequency(section) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("frequency, wavelength", [
+    (193.7e12, 1550e-9),
+    (193.4e12, 1547e-9),
+    (191.0e12, 1550e-9),
+])
+def test_center_frequency_refuses_incoherent(frequency, wavelength):
     with pytest.raises(ConfigError, match="nao sao coerentes"):
-        _load(tmp_path, "center_frequency: 193.7e12\n  center_wavelength: 1550.0e-9")
+        _center_frequency({"center_frequency": frequency, "center_wavelength": wavelength})
+
+@pytest.mark.parametrize("d, power, linewidth", [
+    (None, 1e-3, 500e3),
+    ({}, 1e-3, 500e3),
+    ({"power": 2e-3}, 2e-3, 500e3),
+    ({"power_dbm": 0.0}, 1e-3, 500e3),
+    ({"power_dbm": 3.0, "linewidth": 100e3}, dbm_to_w(3.0), 100e3),
+    ({"power_dbm": -10.0, "linewidth": 1e6}, 1e-4, 1e6),
+])
+def test_laser_power_in_w_or_dbm(d, power, linewidth):
+    laser = _laser(d)
+    assert laser.power == pytest.approx(power, abs=0, rel=1e-12)
+    assert laser.linewidth == linewidth
+
+@pytest.mark.parametrize("power, power_dbm", [
+    (1e-3, 0.0),
+    (2e-3, 3.0),
+    (0.0, -10.0),
+])
+def test_laser_refuses_power_twice(power, power_dbm):
+    with pytest.raises(ConfigError, match="nao os dois"):
+        _laser({"power": power, "power_dbm": power_dbm})
+
+@pytest.mark.parametrize("path, exp", [
+    ("index", 0),
+    ("symbol_rate", 32e9),
+    ("seed", 1234),
+    ("modulation.name", "QPSK"),
+    ("pol.name", "SP"),
+    ("launch_power", dbm_to_w(3.0)),
+    ("tx.laser.power", 2e-3),
+    ("tx.laser.linewidth", 100e3),
+    ("tx.mzm.vpi", 4.0),
+    ("tx.mzm.vbias", 2.0),
+    ("tx.mzm.insertion_loss_db", 5.0),
+    ("tx.mzm.extinction_ratio_db", 25.0),
+    ("tx.iq.phase_imbalance_deg", 5.0),
+    ("tx.iq.skew", 1e-12),
+    ("tx.iq.gain_imbalance_db", 0.5),
+    ("tx.rolloff", 0.25),
+    ("tx.drive_depth", 0.8),
+    ("tx.predistortion", False),
+    ("tx.pulse", "root_raised_cosine"),
+    ("rx.lo.power", 5e-3),
+    ("rx.lo.linewidth", 200e3),
+    ("rx.lo_source", "free"),
+    ("rx.lo_frequency_offset", 100e6),
+    ("rx.optical_bandwidth", 50e9),
+    ("rx.optical_filter_order", 4),
+    ("rx.photodiode.responsivity", 0.8),
+    ("rx.photodiode.dark_current", 1e-9),
+    ("rx.adc.samples_per_symbol", 4),
+    ("rx.adc.resolution_bits", 8),
+    ("rx.adc.full_scale_rms", 3.0),
+    ("rx.dsp.mode", "blind"),
+    ("rx.dsp.equalizer_taps", 9),
+    ("rx.dsp.phase_window", 43),
+])
+def test_full_coherent_channel(path, exp):
+    system, _ = load(DATA / "config_test.yaml")
+    assert attrgetter(path)(system.channels[0]) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("path, exp", [
+    ("center_frequency", 193.4e12),
+    ("channel_spacing", 100e9),
+    ("mux.insertion_loss_db", 3.0),
+    ("mux.optical_filter.bandwidth", 80e9),
+    ("mux.optical_filter.filter_type", "supergaussian"),
+    ("mux.optical_filter.filter_order", 2),
+    ("link.booster.mode", "fixed_gain"),
+    ("link.booster.gain_db", 10.0),
+    ("link.booster.noise_figure_db", 4.0),
+    ("link.spans[0].fiber.length", 80e3),
+    ("link.spans[0].fiber.attenuation", 0.22e-3),
+    ("link.spans[0].fiber.dispersion", 17e-6),
+    ("link.spans[0].fiber.n2", 2.5e-20),
+    ("link.spans[0].fiber.effective_area", 85e-12),
+    ("link.spans[0].fiber.dispersion_slope", 0.08e3),
+    ("link.spans[0].fiber.birefringence.pmd_coefficient", 0.2e-12 / 31.62),
+    ("link.spans[0].fiber.birefringence.correlation_length", 100.0),
+    ("link.spans[0].fiber.birefringence.enabled", False),
+    ("link.spans[0].amplifier.mode", "target_output_power"),
+    ("link.spans[0].amplifier.output_power", 1e-3),
+    ("link.spans[0].amplifier.noise_figure_db", 6.0),
+])
+def test_full_system(path, exp):
+    system, _ = load(DATA / "config_test.yaml")
+    head, _, rest = path.partition("[0].")
+    obj = attrgetter(head)(system)[0] if rest else system
+    assert attrgetter(rest or path)(obj) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("path, exp", [
+    ("sampling_rate", 32e9 * 8),
+    ("simulation_window", 2048 / 32e9),
+    ("root_seed", 7),
+    ("force_power_of_two", False),
+    ("ssfm_max_step", 1e3),
+    ("ssfm_max_phase_change_deg", 0.2),
+    ("broadening_margin", 1.5),
+    ("shot_noise", False),
+    ("thermal_noise", False),
+])
+def test_full_simulation(path, exp):
+    _, simulation = load(DATA / "config_test.yaml")
+    assert attrgetter(path)(simulation) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("path", [
+    "pol",
+    "launch_power",
+    "tx.laser",
+    "tx.mzm",
+    "tx.iq",
+    "tx.rolloff",
+    "tx.drive_depth",
+    "tx.predistortion",
+    "tx.pulse",
+    "rx.lo",
+    "rx.lo_source",
+    "rx.lo_frequency_offset",
+    "rx.optical_bandwidth",
+    "rx.optical_filter_order",
+    "rx.photodiode",
+    "rx.adc",
+    "rx.dsp",
+])
+def test_minimal_coherent_channel_uses_defaults(path):
+    system, _ = load(DATA / "coerente_minimo.yaml")
+    default = CoherentChannel(index=0, symbol_rate=59.84e9, seed=0)
+    assert attrgetter(path)(system.channels[0]) == attrgetter(path)(default)
+
+@pytest.mark.parametrize("path, exp", [
+    ("index", 2),
+    ("modulation.name", "PAM4"),
+    ("pol.name", "SP"),
+    ("launch_power", 1e-3),
+    ("tx.rolloff", 0.3),
+    ("tx.driver.filter_type", "butterworth"),
+    ("tx.driver.filter_order", 5),
+    ("tx.driver.bandwidth_factor", 0.8),
+    ("tx.frontend.scheme", "external"),
+    ("tx.frontend.drive_amplitude", 0.2),
+    ("tx.frontend.laser.power", dbm_to_w(3.0)),
+    ("tx.frontend.laser.linewidth", 100e3),
+    ("tx.frontend.mzm.vpi", 3.14),
+    ("tx.frontend.mzm.vbias", 1.57),
+    ("rx.photodiode.responsivity", 0.9),
+    ("rx.adc.samples_per_symbol", 4),
+    ("rx.adc.resolution_bits", 8),
+    ("rx.optical_filter.bandwidth", 40e9),
+    ("rx.optical_filter.filter_type", "rectangular"),
+])
+def test_imdd_external_modulation(path, exp):
+    system, _ = load(DATA / "imdd_externa.yaml")
+    assert isinstance(system.channels[0], IMDDChannel)
+    assert isinstance(system.channels[0].tx.frontend, ExternalModulation)
+    assert attrgetter(path)(system.channels[0]) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("path, exp", [
+    ("tx.frontend.scheme", "direct"),
+    ("tx.frontend.bias_ratio", 1.2),
+    ("tx.frontend.modulation_ratio", 1.8),
+    ("tx.frontend.laser.cavity_length", 300e-6),
+    ("tx.frontend.laser.mirror_loss", 2410.0),
+    ("tx.frontend.laser.transparency_density", 1.25e24),
+    ("tx.frontend.laser.linewidth_enhancement", 3.0),
+])
+def test_imdd_direct_modulation(path, exp):
+    system, _ = load(DATA / "imdd_direta.yaml")
+    assert isinstance(system.channels[0].tx.frontend, DirectModulation)
+    assert attrgetter(path)(system.channels[0]) == pytest.approx(exp, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("file, message", [
+    ("erro_chave_desconhecida.yaml", "rolof"),
+    ("erro_frequencia_incoerente.yaml", "nao sao coerentes"),
+    ("erro_potencia_duplicada.yaml", "nao os dois"),
+])
+def test_error_files(file, message):
+    with pytest.raises(ConfigError, match=message):
+        load(DATA / file)
+
+@pytest.mark.parametrize("path, value, message", [
+    (("system", "channels", 0, "kind"), "wdm", "kind desconhecido"),
+    (("system", "mux"), {"insertion_los_db": 3.0}, r"\['insertion_los_db'\]"),
+    (("system", "link", "booster"), {"gain": 10.0}, r"\['gain'\]"),
+    (("system", "link", "spans", 0, "amplifer"), {"gain_db": 10.0}, r"\['amplifer'\]"),
+    (("system", "link", "spans", 0, "fiber", "birefringence"), {"pmd": 0.1}, r"\['pmd'\]"),
+    (("system", "link", "spans", 0, "amplifier"), {"gain_db": 10.0, "nf": 5.0}, r"\['nf'\]"),
+])
+def test_system_refuses_invalid(tmp_path, path, value, message):
+    with pytest.raises(ConfigError, match=message):
+        _write(tmp_path, _with(MINIMAL, path, value))
+
+@pytest.mark.parametrize("channel, message", [
+    ({"launch_power": 1e-3, "launch_power_dbm": 0.0}, "nao os dois"),
+    ({"tx": {"laser": {"power": 1e-3, "power_dbm": 0.0}}}, "nao os dois"),
+    ({"rx": {"lo": {"power": 1e-3, "power_dbm": 0.0}}}, "nao os dois"),
+    ({"rx": {"lo_source": "ideal"}}, "lo_source"),
+    ({"rx": {"dsp": {"taps": 7}}}, r"\['taps'\]"),
+    ({"rx": {"dsp": {"mode": "adaptive"}}}, "mode"),
+    ({"tx": {"drive_depth": 1.5}}, "drive_depth"),
+])
+def test_coherent_refuses_invalid(tmp_path, channel, message):
+    base = {"index": 0, "kind": "dcs", "modulation": "16QAM", "symbol_rate": 59.84e9, "seed": 0}
+    cfg = _with(MINIMAL, ("system", "channels"), [base | channel])
+    with pytest.raises(ConfigError, match=message):
+        _write(tmp_path, cfg)
+
+LASER = yaml.safe_load((DATA / "imdd_direta.yaml").read_text(encoding="utf-8"))[
+    "system"]["channels"][0]["tx"]["frontend"]["laser"]
+
+@pytest.mark.parametrize("channel, message", [
+    ({"pol": "DP"}, "'pol' nao se aplica"),
+    ({"tx": {"rolof": 0.3}}, r"\['rolof'\]"),
+    ({"tx": {"frontend": {"scheme": "hybrid"}}}, "scheme"),
+    ({"tx": {"frontend": {"scheme": "external", "bias_ratio": 1.2}}}, r"\['bias_ratio'\]"),
+    ({"tx": {"frontend": {"scheme": "direct", "bias_ratio": 1.2, "modulation_ratio": 1.8}}},
+     "falta 'laser'"),
+    ({"tx": {"frontend": {"scheme": "direct", "laser": LASER, "modulation_ratio": 1.8}}},
+     "falta 'bias_ratio'"),
+    ({"tx": {"frontend": {"scheme": "direct", "laser": {"cavity_length": 300e-6},
+                          "bias_ratio": 1.2, "modulation_ratio": 1.8}}}, "tx.frontend.laser"),
+    ({"rx": {"optical_filter": {"bandwidth": 30e9, "filter_type": "rectangular", "order": 3}}},
+     r"\['order'\]"),
+    ({"rx": {"photodetector": {}}}, r"\['photodetector'\]"),
+])
+def test_imdd_refuses_invalid(tmp_path, channel, message):
+    base = {"index": 0, "kind": "imdd", "modulation": "OOK", "symbol_rate": 10e9, "seed": 0}
+    cfg = _with(MINIMAL, ("system", "channels"), [base | channel])
+    with pytest.raises(ConfigError, match=message):
+        _write(tmp_path, cfg)
+
+@pytest.mark.parametrize("index, linewidth, power, rolloff", [
+    (0, 500e3, 1e-3, 0.18),
+    (1, 100e3, 2e-3, 0.18),
+])
+def test_yaml_anchors_and_local_override(tmp_path, index, linewidth, power, rolloff):
+    p = tmp_path / "c.yaml"
+    p.write_text(ANCHORS, encoding="utf-8")
+    tx = load(p)[0].channels[index].tx
+    assert (tx.laser.linewidth, tx.laser.power, tx.rolloff) == (linewidth, power, rolloff)

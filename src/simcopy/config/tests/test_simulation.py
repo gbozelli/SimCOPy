@@ -1,0 +1,48 @@
+from dataclasses import FrozenInstanceError
+import pytest
+from simcopy.config.simulation import SimulationConfig
+
+
+@pytest.mark.parametrize("symbol_rate, sps, n_symbols, sampling_rate, window", [
+    (59.84e9, 16, 1024, 957.44e9, 1024 / 59.84e9),
+    (59.84e9, 16, 2**18, 957.44e9, 2**18 / 59.84e9),
+    (32e9, 8, 2048, 256e9, 64e-9),
+    (10e9, 16, 1000, 160e9, 100e-9),
+    (10e9, 2, 1000, 20e9, 100e-9),
+])
+def test_from_symbols(symbol_rate, sps, n_symbols, sampling_rate, window):
+    sim = SimulationConfig.from_symbols(symbol_rate, sps, n_symbols)
+    assert sim.sampling_rate == pytest.approx(sampling_rate, abs=0, rel=1e-12)
+    assert sim.simulation_window == pytest.approx(window, abs=0, rel=1e-12)
+    assert sim.simulation_window * sim.sampling_rate == pytest.approx(n_symbols * sps, abs=0,
+                                                                      rel=1e-12)
+
+@pytest.mark.parametrize("symbol_rate, sps, n_symbols", [
+    (59.84e9, 16, 1024),
+    (10e9, 8, 2048),
+])
+def test_defaults(symbol_rate, sps, n_symbols):
+    sim = SimulationConfig.from_symbols(symbol_rate, sps, n_symbols)
+    assert (sim.root_seed, sim.ssfm_max_step, sim.ssfm_max_phase_change_deg) == (0, 5e3, 0.5)
+    assert (sim.force_power_of_two, sim.broadening_margin) == (True, 1.2)
+    assert (sim.shot_noise, sim.thermal_noise) == (True, True)
+
+@pytest.mark.parametrize("kwargs", [
+    {"root_seed": 7},
+    {"ssfm_max_step": 1e3, "ssfm_max_phase_change_deg": 0.2},
+    {"force_power_of_two": False, "broadening_margin": 1.5},
+    {"shot_noise": False, "thermal_noise": False},
+])
+def test_from_symbols_passes_other_fields(kwargs):
+    sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, **kwargs)
+    assert all(getattr(sim, k) == v for k, v in kwargs.items())
+
+@pytest.mark.parametrize("field, value", [
+    ("sampling_rate", 1e12),
+    ("root_seed", 1),
+    ("shot_noise", False),
+])
+def test_is_frozen(field, value):
+    sim = SimulationConfig.from_symbols(59.84e9, 16, 1024)
+    with pytest.raises(FrozenInstanceError):
+        setattr(sim, field, value)

@@ -1,4 +1,4 @@
-"""Carregamento de configuracao em YAML ou JSON (o JSON e escolhido pela extensao .json)."""
+"""Carregamento de configuração via YAML ou JSON."""
 from __future__ import annotations
 import json
 from typing import Any
@@ -21,10 +21,7 @@ _INT_KEYS = {"index", "seed", "s21_order", "filter_order", "samples_per_symbol",
              "dd_iterations", "test_angles"}
 
 def _num(x: Any, key=None) -> float:
-    """
-    PyYAML (YAML 1.1) nao reconhece 59.84e9 como float, so 59.84e+9.
-    Então precisamos tratá-lo aqui
-    """
+    # str -> float ou int, caso haja um número no yaml/json
     if isinstance(x, dict):
         return {k: _num(v, k) for k, v in x.items()}
     if isinstance(x, list):
@@ -38,27 +35,8 @@ def _num(x: Any, key=None) -> float:
         return int(x)
     return x
 
-def _laser(d):
-    """Laser CW: `power` em W ou `power_dbm`, nunca os dois."""
-    d = dict(d or {})
-    if "power_dbm" in d:
-        if "power" in d:
-            raise ConfigError("laser: informe 'power' (W) ou 'power_dbm', nao os dois.")
-        d["power"] = dbm_to_w(d.pop("power_dbm"))
-    return CWLaserConfig(**d)
-def _mzm(d):   return MZMConfig(**(d or {}))
-def _pd(d):    return PhotodiodeConfig(**(d or {}))
-def _adc(d):   return ADCConfig(**(d or {}))
-def _driver(d): return ElectricalFilterConfig(**d) if d else None
-
-def _optical_filter(d, where: str):
-    if not d:
-        return None
-    _only(d, {"bandwidth", "filter_type", "filter_order"}, where)
-    return OpticalFilterConfig(**d)
-
 def _only(d: dict, allowed: set, where: str) -> dict:
-    """Recusa chave desconhecida em vez de descarta-la em silencio (issue #9)."""
+    """Recusa chave desconhecida em vez de descartá-la"""
     extra = sorted(set(d) - allowed)
     if extra:
         raise ConfigError(f"{where}: chave(s) desconhecida(s) {extra}.\n"
@@ -78,11 +56,40 @@ def _power(d: dict, key: str):
         return dbm_to_w(d[f"{key}_dbm"])
     return d.get(key)
 
+# cada função converte um bloco do YAML na sua classe, com suas respectivas checagens
+
 def _rate_laser(d: dict, where: str) -> RateEquationLaserConfig:
     try:
         return RateEquationLaserConfig(**d)
-    except TypeError as e:          # campo faltando ou desconhecido: nomeia o lugar
+    except TypeError as e:
         raise ConfigError(f"{where}: {e}") from None
+
+def _laser(d):
+    # `power` em W ou em dbm, nunca os dois
+    d = dict(d or {})
+    if "power_dbm" in d:
+        if "power" in d:
+            raise ConfigError("laser: informe 'power' (W) ou 'power_dbm', nao os dois.")
+        d["power"] = dbm_to_w(d.pop("power_dbm"))
+    return CWLaserConfig(**d)
+
+def _mzm(d):
+    return MZMConfig(**(d or {}))
+
+def _pd(d):
+    return PhotodiodeConfig(**(d or {}))
+
+def _adc(d):
+    return ADCConfig(**(d or {}))
+
+def _driver(d):
+    return ElectricalFilterConfig(**d) if d else None
+
+def _optical_filter(d, where: str):
+    if not d:
+        return None
+    _only(d, {"bandwidth", "filter_type", "filter_order"}, where)
+    return OpticalFilterConfig(**d)
 
 def _amp(d: dict, where: str) -> AmplifierConfig:
     _only(d, {"mode", "gain_db", "output_power", "output_power_dbm", "noise_figure_db",
@@ -93,16 +100,8 @@ def _amp(d: dict, where: str) -> AmplifierConfig:
             kw[key] = _power(d, key)
     return AmplifierConfig(**kw)
 
-def _mux(d) -> MuxConfig:
-    if not d:
-        return MuxConfig()
-    _only(d, {"insertion_loss_db", "optical_filter"}, "system.mux")
-    kw = {"insertion_loss_db": d["insertion_loss_db"]} if "insertion_loss_db" in d else {}
-    return MuxConfig(optical_filter=_optical_filter(d.get("optical_filter"),
-                                                    "system.mux.optical_filter"), **kw)
-
 def _frontend(fe: dict, where: str):
-    """Variante do transmissor IMDD. Sem `scheme`, vale o padrao do IMDDTransmitter (externa)."""
+    """Variante do transmissor IMDD. O padrão é o IMDDTransmitter (mod. externa)."""
     scheme = fe.get("scheme", "external")
     if scheme == "external":
         _only(fe, {"scheme", "laser", "mzm", "drive_amplitude"}, where)
@@ -125,12 +124,15 @@ def _dsp(d, where: str) -> DSPConfig:
               "rde_iterations", "dd_iterations", "test_angles", "stokes_demux"}, where)
     return DSPConfig(**d)
 
+def _mux(d) -> MuxConfig:
+    if not d:
+        return MuxConfig()
+    _only(d, {"insertion_loss_db", "optical_filter"}, "system.mux")
+    kw = {"insertion_loss_db": d["insertion_loss_db"]} if "insertion_loss_db" in d else {}
+    return MuxConfig(optical_filter=_optical_filter(d.get("optical_filter"),
+                                                    "system.mux.optical_filter"), **kw)
+
 def _coherent(channel: dict) -> CoherentChannel: 
-    """
-    Carrega as configurações de um canal corente digital
-    Sistemas coerentes já carregam pré-definicções por si só,
-    então podemos carregar parâmetros de tx e rx.
-    """
     tx, rx = channel.get("tx") or {}, channel.get("rx") or {}
     return CoherentChannel(
         index=channel["index"], symbol_rate=channel["symbol_rate"], seed=channel["seed"],
@@ -139,21 +141,17 @@ def _coherent(channel: dict) -> CoherentChannel:
 
         tx=CoherentTransmitter(laser=_laser(tx.get("laser")), mzm=_mzm(tx.get("mzm")),
                                iq=IQImpairments(**(tx.get("iq") or {})),
-                               rolloff=tx.get("rolloff"),
-                               **{k: tx[k] for k in ("drive_depth", "predistortion", "pulse") if k in tx}),
+                               **{k: tx[k] for k in ("rolloff", "drive_depth", "predistortion",
+                                                     "pulse") if k in tx}),
 
         rx=CoherentReceiver(lo=_laser(rx.get("lo")),
-                            **{k: rx[k] for k in ("lo_source", "optical_filter_order") if k in rx},
+                            **{k: rx[k] for k in ("lo_source", "lo_frequency_offset",
+                                                  "optical_bandwidth", "optical_filter_order")
+                               if k in rx},
                             dsp=_dsp(rx["dsp"], f"canal {channel.get('index')}: rx.dsp") if "dsp" in rx else None,
-                            lo_frequency_offset=rx.get("lo_frequency_offset"),
-                            photodiode=_pd(rx.get("photodiode")), adc=_adc(rx.get("adc")),
-                            optical_bandwidth=rx.get("optical_bandwidth")))
+                            photodiode=_pd(rx.get("photodiode")), adc=_adc(rx.get("adc"))))
 
 def _imdd(channel: dict) -> IMDDChannel:
-    """
-    Carrega as configurações de um canal IMDD.
-    Para IMDD, pré-definições também podem ser carregadas.
-    """
     tx, rx = channel.get("tx") or {}, channel.get("rx") or {}
     where = f"canal {channel.get('index')}: tx"
     _only(tx, {"frontend", "driver", "rolloff"}, where)
@@ -161,7 +159,7 @@ def _imdd(channel: dict) -> IMDDChannel:
     frontend = _frontend(fe, f"{where}.frontend")
     if "pol" in channel and channel["pol"] != "SP":
         raise ConfigError(f"Canal {channel['index']}: 'pol' nao se aplica.\n"
-                          f"  Causa: channel.kind = IMDD, que e sempre SP ([D-15]).")
+                          f"  Causa: channel.kind = IMDD, que e sempre SP.")
     kw = {"rolloff": tx["rolloff"]} if "rolloff" in tx else {}
     _only(rx, {"photodiode", "adc", "optical_filter"}, f"canal {channel.get('index')}: rx")
     return IMDDChannel(index=channel["index"], symbol_rate=channel["symbol_rate"],
@@ -178,8 +176,9 @@ def _imdd(channel: dict) -> IMDDChannel:
 
 def _center_frequency(s: dict) -> float:
     """
-    Aceita center_frequency OU center_wavelength; os dois so se forem coerentes.
-    Ambos precisam respeitar a relação v = lambda * f
+    Aceita center_frequency e/ou center_wavelength.
+    Aceita os dois só se ambos forem coerentes.
+    Ambos precisam respeitar a relação c = lambda * f
     """
     f, lam = s.get("center_frequency"), s.get("center_wavelength")
     if f is None and lam is None:
@@ -203,6 +202,7 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
     raw = _num(_read(path))
     s, sim = raw["system"], raw["simulation"]
 
+    # carregamento dos canais (tx, rx)
     chans = []
     for c in s["channels"]:
         if c["kind"] == "dcs":
@@ -212,12 +212,14 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         else:
             raise ConfigError(f"kind desconhecido: {c['kind']!r} (use 'imdd' ou 'dcs')")
 
+    # carregamento dos spans do enlace 
     lk = s["link"]
     spans = []
     for k, sp in enumerate(lk["spans"]):
         where = f"link.spans[{k}]"
         _only(sp, {"fiber", "amplifier", "line_compensation"}, where)
         f = dict(sp["fiber"])
+        # configurações da fibra
         b = f.pop("birefringence", {}) or {}
         _only(b, {"pmd_coefficient_ps_sqrt_km", "correlation_length", "enabled"},
               f"{where}.fiber.birefringence")
@@ -225,17 +227,21 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
             pmd_coefficient=b.get("pmd_coefficient_ps_sqrt_km", 0.1) * 1e-12 / 31.62,
             correlation_length=b.get("correlation_length", 50.0),
             **({"enabled": b["enabled"]} if "enabled" in b else {}))
+        # amplificador
         amp = _amp(sp["amplifier"], f"{where}.amplifier") if sp.get("amplifier") else None
         spans.append(SpanConfig(fiber=FiberConfig(birefringence=bir, **f), amplifier=amp,
                                 line_compensation=sp.get("line_compensation", False)))
     b = lk.get("booster")
     booster = _amp(b, "link.booster") if b else None
 
+    # carregamento do sistema
     system = SystemConfig(channels=tuple(chans),
                           link=LinkConfig(spans=tuple(spans), booster=booster),
                           center_frequency=_center_frequency(s),
                           channel_spacing=s.get("channel_spacing", 75e9),
                           mux=_mux(s.get("mux")))
+    
+    # carregamento da simulação
     simulation = SimulationConfig.from_symbols(
         symbol_rate=chans[0].symbol_rate,
         samples_per_symbol=sim["samples_per_symbol"], n_symbols=sim["n_symbols"],

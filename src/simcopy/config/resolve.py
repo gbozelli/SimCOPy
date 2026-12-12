@@ -1,10 +1,5 @@
-"""Resolve grandezas derivadas. O que esta aqui deixa de ser configuravel: e
-calculado, registrado no resultado, e nunca aceito como entrada (secao 4.5.2).
+"""Resolve as configurações derivadas."""
 
-No codigo antigo, {BaudRate, SpS, ts, fs} tinha um grau de liberdade mas cinco
-funcoes recebiam SpS E ts como parametros independentes, sem nada verificar que
-ts*SpS == 1/BaudRate.
-"""
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
@@ -33,7 +28,7 @@ class ResolvedFiber:
     alpha_np: float
     effective_length: float
     dispersion_length: float | None
-    beta3: float = 0.0                # s^3/m; 0 sem dispersion_slope na configuracao
+    beta3: float = 0.0                # s^3/m
 
 @dataclass(frozen=True)
 class Resolved:
@@ -58,20 +53,13 @@ class ResolvedRateEquationLaser:
 
 def resolve_rate_equation_laser(cfg: RateEquationLaserConfig,
                                 frequency: float) -> ResolvedRateEquationLaser:
-    """Grandezas derivadas do laser (docs/laser.md, secoes 3.2 e 3.6).
-
-    A frequencia optica vem do canal, para que lambda tenha um dono so.
-    Agrawal: Eq. 3.3.4 (tau_p), 3.3.6 (limiar), 3.3.10 (eficiencia, eta_int = 1).
-    """
+    """Grandezas derivadas do laser"""
     volume = cfg.cavity_length * cfg.cavity_width * cfg.cavity_height
     vg = C_LIGHT / cfg.group_index
     tau_p = 1.0 / (vg * (cfg.mirror_loss + cfg.internal_loss))
     gc = cfg.confinement * vg * cfg.differential_gain
     n_th = cfg.transparency_density + 1.0 / (gc * tau_p)
     i_th = Q_ELECTRON * n_th * volume / cfg.carrier_lifetime
-    # Agrawal: R_sp = n_sp*G (texto apos a Eq. 3.3.3), avaliado no limiar, G = 1/tau_p,
-    # como nos Ex. 3.10 e 3.14 (R_sp = 2/tau_p); dividido por V para a forma em
-    # densidade. Decisao de 2026-10-16 (docs/laser.md, secao 3.5).
     r_sp = cfg.spontaneous_emission_factor / (tau_p * volume)
     hf = H_PLANCK * frequency
     eta_d = cfg.mirror_loss / (cfg.mirror_loss + cfg.internal_loss)
@@ -101,14 +89,10 @@ def resolve_fiber(f: FiberConfig, center_frequency: float,
 EDGE_SETTLING_TIME = 1e-9     # s, memoria do transmissor e dos filtros na borda da janela
 
 def edge_guard_symbols(fibers, lengths, sampling_rate: float, symbol_rate: float) -> int:
-    """Simbolos de cada borda da janela que a medida descarta (docs/sistema_imdd.md, secao 3).
-
-    A FFT trata a janela como periodica, e o inicio e o fim do sinal nao se emendam (fase do
-    laser, primeiro e ultimo bits). Na fibra, a componente na borda da banda de simulacao
-    (omega = pi*fs) se atrasa pi*|beta2|*L*fs em relacao a portadora: e ate onde a emenda pode
-    contaminar a janela (docs/mapa_arquitetura.md, 5.7). EDGE_SETTLING_TIME cobre a memoria do
-    transmissor: o laser de modulacao direta parte do estacionario de I(0), sem a historia dos bits
-    anteriores, e difere da janela longa por 0,6 ns (6 bits a 10 GBd, medido em 2026-11-12).
+    """
+    Simbolos de cada borda da janela que a medida descarta.
+    A FFT trata a janela como periódica, e pode se contaminar em até pi*|beta2|*L*fs.
+    EDGE_SETTLING_TIME cobre a memória do transmissor.
     """
     spread = np.pi * sum(abs(f.beta2) * L for f, L in zip(fibers, lengths)) * sampling_rate
     return int(np.ceil((spread + EDGE_SETTLING_TIME) * symbol_rate)) + 1
@@ -120,7 +104,6 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
         n = _next_pow2(n)
     grid = TimeGrid(sampling_rate=fs, n_samples=n)
 
-    # tem q fazer uns bons testes aqui p ver se os spans n vão conflitar
     fibers = tuple(resolve_fiber(s.fiber, system.center_frequency)
                    for s in system.link.spans)
     lengths = [s.fiber.length for s in system.link.spans]
@@ -129,7 +112,7 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
     chans = []
     for c, f0 in zip(system.channels, offs):
         sps_f = fs / c.symbol_rate
-        sps = int(round(sps_f))                  # [D-4]: exigido inteiro
+        sps = int(round(sps_f))
         n_sym = n // sps                         # truncado
         chans.append(ResolvedChannel(
             index=c.index, f0=f0, samples_per_symbol=sps, n_symbols=n_sym,
