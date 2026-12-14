@@ -1,24 +1,5 @@
-"""Resposta de pequeno sinal do laser de equacoes de taxa (docs/laser.md, passo 5).
-
-Agrawal, Eq. 3.3.17-3.3.23, com a linearizacao completa do ganho com compressao
-(decisao de 2026-10-15). O livro descarta termos de ordem eps*P, validos so para
-eps*P << 1 (Eq. 3.3.15); aqui eles sao mantidos. Com eps = 0 as expressoes sao
-identicas as do livro.
-
-Em torno do estacionario (N_b, S_b), com G(N, S) = g_c*(N - N_tr)*(1 - eps*S):
-
-    d(dS)/dt = -Gamma_P*dS + a_SN*dN
-    d(dN)/dt = dI/(qV) - a_NS*dS - Gamma_N*dN
-
-    a_SN    = S_b*dG/dN = S_b*g_c*(1 - eps*S_b)
-    a_NS    = G_b + S_b*dG/dS
-    Gamma_P = R_sp/S_b - S_b*dG/dS          (= R_sp/S + eps*G*S do Agrawal, a menos de eps*S)
-    Gamma_N = 1/tau_c + S_b*dG/dN           (= 1/tau_c + G_N*P do Agrawal, a menos de eps*S)
-
-Com dI ~ exp(i*omega*t): dS/dI = (a_SN/qV) / (Omega_R^2 + Gamma_R^2 - omega^2 + 2i*omega*Gamma_R),
-Gamma_R = (Gamma_P + Gamma_N)/2 e Omega_R^2 + Gamma_R^2 = Gamma_P*Gamma_N + a_SN*a_NS
-(Eq. 3.3.19, 3.3.20). Se Omega_R^2 < 0 a resposta e superamortecida: nao ha oscilacao
-de relaxacao, mas a funcao de transferencia continua valendo.
+"""
+Resposta de pequeno sinal do laser de equacoes de taxa.
 """
 from __future__ import annotations
 from dataclasses import dataclass
@@ -37,7 +18,7 @@ class SmallSignal:
 
     @property
     def gamma_r(self) -> float:
-        """Taxa de amortecimento das oscilacoes de relaxacao [1/s] (Eq. 3.3.20)."""
+        """Taxa de amortecimento das oscilacoes de relaxacao [1/s]."""
         return 0.5 * (self.gamma_p + self.gamma_n)
 
     @property
@@ -65,9 +46,9 @@ def linearize(current, p: RateEquationParams) -> SmallSignal:
         gamma_n=1.0 / p.carrier_lifetime + s * dg_dn)
 
 def modulation_response(frequency, current, p: RateEquationParams):
-    """dS/dI complexo [1/(m^3 A)] na frequencia de modulacao `frequency` [Hz] (Eq. 3.3.19).
-
-    Convencao dI ~ exp(+i*omega*t): a fase negativa e atraso da resposta.
+    """
+    dS/dI complexo [1/(m^3 A)] na frequência de modulação.
+    Convencao dI ~ exp(+i*omega*t).
     """
     ss = linearize(current, p)
     w = 2.0 * np.pi * np.asarray(frequency, dtype=float)
@@ -75,15 +56,11 @@ def modulation_response(frequency, current, p: RateEquationParams):
     return (ss.a_sn / (Q_ELECTRON * p.volume)) / (a - w ** 2 + 2j * w * ss.gamma_r)
 
 def normalized_modulation_response(frequency, current, p: RateEquationParams):
-    """H(omega) = dS(omega)/dS(0), com H(0) = 1 (Eq. 3.3.22)."""
+    """H(omega) = dS(omega)/dS(0), com H(0) = 1."""
     return modulation_response(frequency, current, p) / modulation_response(0.0, current, p)
 
 def bandwidth_3db(current, p: RateEquationParams) -> float:
-    """Frequencia [Hz] em que |H| cai a 1/2 (Eq. 3.3.23).
-
-    Com a = Omega_R^2 + Gamma_R^2: omega_3dB^2 = (a - 2*Gamma_R^2) + sqrt((a - 2*Gamma_R^2)^2 + 3*a^2),
-    que e a Eq. 3.3.23 reescrita; vale tambem no regime superamortecido.
-    """
+    """Frequência em que a amplitude cai pela metade."""
     ss = linearize(current, p)
     a = ss.gamma_p * ss.gamma_n + ss.a_sn * ss.a_ns
     b = a - 2.0 * ss.gamma_r ** 2

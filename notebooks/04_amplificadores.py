@@ -3,7 +3,7 @@
 #
 # Este notebook segue a aula (`docs/04-class/context.md`): "Amplificadores (EDFA, não usaremos
 # Raman): como se agrega ruído no EDFA, como se calcula a SNR na saída e na entrada". O guia é
-# `docs/amplificadores.md`.
+# `memory/docs/amplificadores.md`.
 #
 # Regras usadas em todas as figuras (as mesmas dos notebooks anteriores):
 #

@@ -2,15 +2,16 @@
 
 ## Validação e checagem da configuração
 
-A pasta 'config' já recusa uma configuração errada ao carregar o arquivo. Essa checagem olha uma variável, ou uma classe, de cada vez (inclui checagem de tipo, faixa de valores, campos obrigatórios, configurações discrepantes), e se as configurações fazem sentido e não geram divergências.
-A etapa de validação vê se esse sistema pode ser simulado com essas configurações, e se o resultado vai ser confiável. Para isso ela olha combinações entre classes diferentes, quase sempre usando as variáveis derivadas de 'resolve.py'. Por exemplo, para saber se a banda dos canais cabe na taxa de amostragem, é preciso conhecer a taxa de símbolos e o rolloff de cada canal, o espaçamento (sistema) e a taxa de amostragem (simulação).
+A etapa de validação olha uma variável, ou uma classe, de cada vez (inclui checagem de tipo, faixa de valores, campos obrigatórios, configurações discrepantes), e se as configurações fazem sentido e não geram divergências.
+A etapa de validação vê se esse sistema pode ser simulado com essas configurações, e se o resultado vai ser confiável. Para isso ela olha combinações entre classes diferentes, quase sempre usando as variáveis derivadas de 'resolve.py'. Por exemplo, para saber se a banda dos canais cabe na taxa de amostragem, é preciso conhecer a taxa de símbolos e o fator rolloff de cada canal, o espaçamento (sistema) e a taxa de amostragem (simulação).
 Essas regras não podem ficar nas classes de 'system.py' ou 'simulation.py', pois o sistema precisaria conhecer a simulação, e vice-versa.
 Diferente da checagem da configuração, a validação não para na primeira violação. Todas as regras rodam, e todas as violações são devolvidas de uma vez, cada uma com:
 - a regra que a encontrou,
 - erro ou aviso,
 - a mensagem, que diz o canal ou o span e os valores envolvidos,
 - uma sugestão de como resolver.
-Um erro impede a simulação, pois o resultado não teria sentido (por exemplo, uma banda que não cabe na grade). Um aviso deixa a simulação rodar, mas indica que o resultado pode não representar bem o sistema (por exemplo, poucos símbolos na janela para medir a BER). Os avisos vão junto do resultado da simulação.
+Um erro impede a simulação, pois o resultado não teria sentido (por exemplo, uma banda que não cabe na grade). Um aviso deixa a simulação rodar, mas indica que o resultado pode não representar bem o sistema (por exemplo, poucos símbolos na janela para medir a BER). 
+Os avisos são entregues junto do resultado da simulação.
 
 ```mermaid
 flowchart TD
@@ -39,7 +40,7 @@ flowchart TD
 Define as classes usadas pelas regras:
 - Severity: gravidade da violação, ERROR ou WARNING,
 - Violation: uma violação, com a regra que a encontrou, a gravidade, a mensagem e a sugestão,
-- ValidationFailed: exceção levantada quando há pelo menos um erro. Carrega a lista completa de violações, e não só a primeira.
+- ValidationFailed: Carrega a lista completa de violações.
 
 ## rules.py
 

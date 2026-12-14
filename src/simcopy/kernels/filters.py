@@ -1,18 +1,11 @@
-"""Filtros eletricos passa-baixas, aplicados na FFT (docs/fotodetectores.md, docs/sistema_imdd.md).
-
-Estavam em kernels/photodetector.py; vieram para ca para servir tambem ao acionamento do
-transmissor e ao S21 do modulador com a mesma definicao de banda: -3 dB na banda pedida, resposta
-analogica (Bessel normalizado em modulo). Aplicar na FFT trata a janela como periodica, como a
-fibra, e nao tem o transiente de partida do lfilter.
-"""
+"""Filtros elétricos passa-baixas, aplicados na FFT."""
 from __future__ import annotations
 import numpy as np
 from scipy import signal
 
 def lowpass_response(freq, bandwidth, kind, order):
-    """Resposta em frequencia H(f) de um passa-baixas analogico com -3 dB em `bandwidth` [Hz].
-
-    kind = "bessel" (fase quase linear) ou "butterworth"; `freq` no eixo da FFT [Hz].
+    """Resposta H(f) de um passa-baixas analógico com −3 dB em `bandwidth` [Hz], no eixo da FFT
+    `freq` [Hz]. kind = "bessel" ou "butterworth".
     """
     wn = 2 * np.pi * bandwidth
     if kind == "bessel":
@@ -24,8 +17,7 @@ def lowpass_response(freq, bandwidth, kind, order):
     return signal.freqs(b, a, 2 * np.pi * np.asarray(freq))[1]
 
 def noise_bandwidth(response, freq):
-    """Banda equivalente de ruido delta_f = integral de |H|^2 nas frequencias positivas (Eq. 4.4.4),
-    normalizada por |H(0)|^2, a partir da resposta amostrada na grade da FFT."""
+    """Banda equivalente de ruído [Hz]: integral de |H|²/|H(0)|² nas frequências positivas."""
     df = abs(freq[1] - freq[0])
     h2 = np.abs(response) ** 2
     return 0.5 * np.sum(h2) * df / h2[0]

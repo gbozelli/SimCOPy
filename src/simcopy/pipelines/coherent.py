@@ -1,29 +1,5 @@
-"""Montagem do sistema coerente digital a partir da configuracao (docs/sistema_coerente.md, secoes 5
-e 11).
+"""Montagem do sistema coerente digital."""
 
-Mesmo formato da montagem do IMDD (pipelines/imdd.py): lista de (id, bloco, entradas), na ordem de
-execucao. Por canal:
-
-    bits -> acionamento (Nyquist) -> laser CW -> modulador IQ -> (potencia)
-    N canais -> mux -> enlace (booster, fibras, amplificadores)
-    (filtro do canal) -> oscilador local -> hibrida de 90 graus + deteccao balanceada
-    -> com rx.dsp: compensacao de dispersao -> (desvio de frequencia) -> (filtro casado)
-    -> com rx.dsp.mode = "blind": ADC -> receptor cego
-
-O laser CW e um estagio proprio: o modulador recebe a portadora e o sinal eletrico, e o oscilador
-local travado (rx.lo_source = "tx_laser") recebe a mesma saida do laser. O laser so usa a entrada
-para saber a grade e o canal. O oscilador local livre (rx.lo_source = "free") e outro laser CW,
-com o papel de semente "lo_laser_phase".
-
-Com mais de um canal, o mux leva cada canal para a sua posicao e cada receptor comeca pelo filtro
-optico do seu canal. O oscilador local fica na frequencia do canal mais rx.lo_frequency_offset.
-
-A parte do DSP que usa os simbolos transmitidos (instante, polarizacao, fase, equalizador) fica na
-medida (kernels/demodulation.py). No modo cego a medida so casa a saida com os dados. Ainda nao
-entram, e a montagem recusa com ConfigError: 32QAM, dupla polarizacao sem rx.dsp e compensacao de
-linha. O ADC so existe no modo cego: no modo com simbolos conhecidos a reamostragem para 2
-amostras por simbolo acontece na medida, sem quantizacao.
-"""
 from __future__ import annotations
 from dataclasses import replace
 from ..components.optical.power import PowerControl
@@ -31,7 +7,7 @@ from ..components.optical.wdm import Demultiplexer, Multiplexer
 from ..components.rx.adc import ADC, BlindReceiver
 from ..components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
 from ..components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensator, MatchedFilter
-from ..components.tx.bits import BitSource
+from ..components.tx.bits_source import BitSource
 from ..components.tx.iq_driver import NyquistDriver
 from ..components.tx.iq_modulator import IQModulator
 from ..components.tx.laser import CWLaser
@@ -72,10 +48,6 @@ def check_supported(system: SystemConfig) -> None:
             if c.modulation.name in SQUARE_QAM and c.tx.pulse == "root_raised_cosine":
                 raise ConfigError(f"Canal {c.index}: tx.pulse = 'root_raised_cosine' pede o filtro "
                                   f"casado de rx.dsp.")
-    for k, span in enumerate(system.link.spans):
-        if span.line_compensation:
-            raise ConfigError(f"link.spans[{k}].line_compensation = true: compensacao de linha "
-                              f"ainda nao implementada (duvida 52).")
 
 def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
                       system: SystemConfig) -> Pipeline:

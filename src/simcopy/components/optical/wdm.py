@@ -1,10 +1,5 @@
-"""Multiplexador e demultiplexador WDM como blocos (docs/mux_demux.md; kernels/wdm.py).
-
-Quem leva cada canal para a sua frequencia e o mux (duvida 2, opcao (b), decisao de 2026-11-12):
-os transmissores ficam em banda base do canal, com o desvio do canal em Waveform.f0, e o mux
-desloca cada canal para esse desvio e soma. Depois do mux, f0 = 0: o envelope fica referenciado ao
-centro da banda. O demux filtra o canal e o deixa na posicao dele (duvida 31, decisao de
-2026-11-12): no IMDD o fotodetector ve |E|^2 e a posicao nao importa.
+"""
+Multiplexador e demultiplexador WDM.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
@@ -21,13 +16,9 @@ def _response(x: Waveform, center: float, f: OpticalFilterConfig) -> np.ndarray:
 
 @dataclass(frozen=True)
 class Multiplexer:
-    """N campos (n_pol, N) -> campo agregado (2, N). Canal k vai para offsets[k] [Hz], positivo =
-    azul, e confere com o f0 de cada entrada.
-
-    Com o padrao de MuxConfig, soma ideal (professor). Com `mux.optical_filter`, cada canal passa
-    por um filtro centrado nele antes da soma, e `mux.insertion_loss_db` atenua o campo agregado
-    (VPI, WDM_MUX_N_1). A geometria da saida e a do primeiro canal: o campo agregado nao tem uma
-    geometria propria (docs/mapa_arquitetura.md, 5.5).
+    """
+    A geometria da saída e a do primeiro canal.
+    O campo agregado nao tem uma geometria própria.
     """
     offsets: tuple[float, ...]
     mux: MuxConfig = field(default_factory=MuxConfig)
@@ -55,9 +46,12 @@ class Multiplexer:
 
 @dataclass(frozen=True)
 class Demultiplexer:
-    """Filtro optico passa-banda centrado no canal (bandpass_response), aplicado na FFT em cada
-    polarizacao. A saida volta a ter o canal (channel_id) e a geometria dele; o canal fica na sua
-    posicao, entao f0 continua 0."""
+    """
+    Filtro óptico passa-banda centrado na frequência do canal.
+    Aplicado via FFT em cada polarização.
+    A saida volta a ter o canal (channel_id) e a geometria dele; o canal fica na sua
+    posicao, entao f0 continua 0.
+    """
     filter: OpticalFilterConfig
     center: float                     # desvio do canal [Hz], positivo = azul
     channel_id: int | None = None

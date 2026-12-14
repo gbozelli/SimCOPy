@@ -217,7 +217,7 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
     spans = []
     for k, sp in enumerate(lk["spans"]):
         where = f"link.spans[{k}]"
-        _only(sp, {"fiber", "amplifier", "line_compensation"}, where)
+        _only(sp, {"fiber", "amplifier"}, where)
         f = dict(sp["fiber"])
         # configurações da fibra
         b = f.pop("birefringence", {}) or {}
@@ -229,8 +229,7 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
             **({"enabled": b["enabled"]} if "enabled" in b else {}))
         # amplificador
         amp = _amp(sp["amplifier"], f"{where}.amplifier") if sp.get("amplifier") else None
-        spans.append(SpanConfig(fiber=FiberConfig(birefringence=bir, **f), amplifier=amp,
-                                line_compensation=sp.get("line_compensation", False)))
+        spans.append(SpanConfig(fiber=FiberConfig(birefringence=bir, **f), amplifier=amp))
     b = lk.get("booster")
     booster = _amp(b, "link.booster") if b else None
 

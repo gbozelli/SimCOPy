@@ -1,7 +1,7 @@
 # %% [markdown]
 # # 02 — Laser: equações de taxa e laser quase-monocromático
 #
-# Este notebook segue a aula (`docs/04-class/context.md`) e o guia `docs/laser.md`. São dois
+# Este notebook segue a aula (`docs/04-class/context.md`) e o guia `memory/docs/laser.md`. São dois
 # modelos de laser monomodo:
 #
 # - **A. Equações de taxa** (modulação direta): a corrente injetada I(t) controla a densidade
@@ -53,7 +53,7 @@ from simcopy.config.resolve import resolve_rate_equation_laser
 from simcopy.core.units import C_LIGHT, Q_ELECTRON
 from simcopy.kernels.laser.rate_equations import gain, steady_state, integrate
 from simcopy.components.tx.laser import rate_equation_params
-from simcopy.kernels.laser.conversions import facet_power
+from simcopy.core.units import facet_power
 from simcopy.kernels.laser.small_signal import (linearize, modulation_response,
                                                 normalized_modulation_response, bandwidth_3db)
 from simcopy.kernels.laser.cw import cw_field

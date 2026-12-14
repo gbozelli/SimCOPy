@@ -1,26 +1,4 @@
-"""Graficos de interesse (docs/mapa_arquitetura.md, 5.12; docs/sistema_imdd.md, secao 5).
-
-Uma funcao serve a qualquer componente porque os paineis sao escolhidos pelo dominio do sinal,
-nao pelo componente:
-- sinal eletrico: forma de onda no tempo e espectro;
-- sinal optico: potencia e chirp no tempo e espectro optico;
-- bits: degraus no tempo.
-Os blocos nao plotam (CLAUDE.md, regra 6): estes graficos leem as saidas que o executor guarda
-(Result.output) e as contas de simcopy.analysis. Precisa do matplotlib (pip install -e ".[figures]").
-
-    from simcopy.plotting import plot_stage, plot_chain, plot_eye, plot_sweep
-    from simcopy.plotting import plot_constellation      # canal coerente
-    plot_stage(r, "link.span0.fiber")     # entrada e saida da fibra, tempo e frequencia
-
-Estilo (guia de figuras do Gabriel, TCC/codigos/guia_figuras.md, secoes 1 e 2): fonte Times,
-matematica em stix, ticks para dentro nos quatro lados, grade tracejada, sem titulo dentro do
-grafico (o que era titulo virou rotulo de painel, "(a) ...", com fundo branco), legenda sem
-moldura acima dos eixos, cores primarias nomeadas, virgula decimal, constelacoes como mapa de
-densidade sem grade. Tamanho: o dos notebooks, com as medidas de fonte e linha do relatorio.
-Cada funcao aplica o estilo so nas figuras que cria; `apply_style()` aplica nas demais (por
-exemplo, as figuras feitas direto nos notebooks). Tamanhos por documento e idioma:
-docs/proposta_figuras.md.
-"""
+"""Figuras dos resultados, no estilo do guia de figuras do TCC. Precisa do matplotlib."""
 from __future__ import annotations
 import functools
 import matplotlib as mpl
@@ -35,17 +13,15 @@ from .core.signals import Bits, DigitalSignal, Domain, Waveform
 from .kernels.demodulation import sample_symbols
 from .kernels.mapping import constellation
 
-# Uma cor segue sempre a mesma coisa em todas as figuras (guia, secao 2).
+# Uma cor segue sempre a mesma coisa em todas as figuras (guia, seção 2).
 COLORS = {"entrada": "blue", "saída": "red", "I": "blue", "Q": "red", "bits": "black",
           "ideal": "red", "limiar": "gray", "VPI": "black", "simcopy": "blue"}
 IN_COLOR, OUT_COLOR = COLORS["entrada"], COLORS["saída"]
 DENSITY_CMAP = "viridis"
 
-# rcParams do guia (secao 1), com a fonte 2 pt acima da do relatorio (11, 10 e 9,5), porque as
-# figuras dos notebooks sao mais largas que os 6,3 pol do relatorio (pedido de 2026-11-18).
-# A familia vai pelo nome, e nao por "serif": o nome generico so e resolvido na hora de desenhar,
-# que num notebook acontece depois que a funcao de grafico ja saiu do contexto do estilo. DejaVu
-# Sans fica no fim para os simbolos que a Times nao tem (por exemplo a estrela).
+# rcParams do guia (seção 1), com a fonte 2 pt acima da do relatório: as figuras dos notebooks
+# são mais largas que os 6,3 pol do relatório. A família vai pelo nome, e não por "serif" (ver
+# README). DejaVu Sans fica no fim para os símbolos que a Times não tem.
 FIGURE_STYLE = {
     "font.family": ["Times New Roman", "DejaVu Serif", "DejaVu Sans"],
     "mathtext.fontset": "stix",
@@ -68,14 +44,9 @@ FIGURE_STYLE = {
 
 
 def apply_style(comma: bool = True, inline: str | None = "svg") -> None:
-    """Aplica o estilo a todas as figuras seguintes (rcParams globais): e o que os notebooks
-    chamam para as figuras feitas direto nas celulas.
-
-    Sem o layout automatico (constrained layout): as celulas chamam tight_layout, e os dois nao
-    convivem numa figura com barra de cores. Com comma, os eixos lineares saem com virgula decimal,
-    pelo formato numerico do portugues (so a categoria numerica do locale, LC_NUMERIC; o str() e o
-    format() do Python nao mudam). inline: formato das figuras mostradas no notebook. O notebook
-    nao mostra PDF; o SVG e o formato vetorial que ele mostra. None deixa o padrao (PNG)."""
+    """Aplica o estilo a todas as figuras seguintes (rcParams globais), para as figuras feitas
+    direto nas células. `comma`: vírgula decimal pelo locale numérico. `inline`: formato mostrado
+    no notebook (None deixa o PNG)."""
     mpl.rcParams.update({k: v for k, v in FIGURE_STYLE.items() if k != "figure.constrained_layout.use"})
     if inline:
         try:
@@ -97,9 +68,8 @@ def apply_style(comma: bool = True, inline: str | None = "svg") -> None:
 
 
 def save_figure(fig, path, png: bool = False, dpi: int = 150):
-    """Grava a figura em PDF vetorial, com a fonte embutida (guia, secao 2), no caminho dado com a
-    extensao trocada para .pdf. png=True grava tambem um PNG ao lado, para os documentos em
-    Markdown, que nao mostram PDF. Devolve o caminho do PDF."""
+    """Grava a figura em PDF vetorial, com a fonte embutida, no caminho dado com a extensão trocada
+    para .pdf. `png`: grava também um PNG ao lado. Devolve o caminho do PDF."""
     from pathlib import Path
     pdf = Path(path).with_suffix(".pdf")
     pdf.parent.mkdir(parents=True, exist_ok=True)
@@ -111,7 +81,7 @@ def save_figure(fig, path, png: bool = False, dpi: int = 150):
 
 
 def _tick(v: float) -> str:
-    """Rotulo de tick em portugues: virgula decimal, ponto no milhar, sinal de menos."""
+    """Rótulo de tick em português: vírgula decimal, ponto no milhar, sinal de menos."""
     if float(v).is_integer() and abs(v) >= 1000:
         text = f"{int(v):,}".replace(",", ".")
     else:
@@ -120,7 +90,7 @@ def _tick(v: float) -> str:
 
 
 def decimal_comma(ax, axes: str = "xy") -> None:
-    """Virgula decimal, ponto no milhar e sinal de menos nos eixos lineares (guia, secao 2)."""
+    """Vírgula decimal, ponto no milhar e sinal de menos nos eixos lineares."""
     fmt = FuncFormatter(lambda v, _: _tick(v))
     for e in axes:
         axis = ax.xaxis if e == "x" else ax.yaxis
@@ -129,7 +99,7 @@ def decimal_comma(ax, axes: str = "xy") -> None:
 
 
 def panel_label(ax, text: str, corner: str = "lower left"):
-    """Rotulo de painel dentro do eixo, com fundo branco: "(a)" ou "(a) 120 km"."""
+    """Rótulo de painel dentro do eixo, com fundo branco: "(a)" ou "(a) 120 km"."""
     v, h = corner.split()
     x, ha = (0.03, "left") if h == "left" else (0.97, "right")
     y, va = (0.04, "bottom") if v == "lower" else (0.96, "top")
@@ -138,8 +108,8 @@ def panel_label(ax, text: str, corner: str = "lower left"):
 
 
 def legend_above(fig_or_ax, handles=None, labels=None, ncol: int = 4):
-    """Legenda sem moldura acima dos eixos. Numa figura (varios paineis), uma legenda so, sem
-    repetir rotulos."""
+    """Legenda sem moldura acima dos eixos. Numa figura com vários painéis, uma legenda só, sem
+    repetir rótulos."""
     if isinstance(fig_or_ax, mpl.figure.Figure):
         if handles is None:
             seen = {}
@@ -156,12 +126,12 @@ def legend_above(fig_or_ax, handles=None, labels=None, ncol: int = 4):
 
 
 def number(x: float, digits: int = 2) -> str:
-    """Numero com virgula decimal."""
+    """Número com vírgula decimal."""
     return f"{x:.{digits}f}".replace(".", ",").replace("-", "−")
 
 
 def scientific(x: float, digits: int = 1) -> str:
-    """1,2 x 10^-3, com virgula decimal."""
+    """1,2 × 10^−3, com vírgula decimal."""
     if x == 0 or not np.isfinite(x):
         return number(x, 0) if x == 0 else str(x)
     mantissa, exponent = f"{x:.{digits}e}".split("e")
@@ -169,19 +139,19 @@ def scientific(x: float, digits: int = 1) -> str:
 
 
 def _bottom_room(ax, fraction: float = 0.22) -> None:
-    """Espaco embaixo dos dados para o rotulo do painel."""
+    """Espaço embaixo dos dados para o rótulo do painel."""
     lo, hi = ax.get_ylim()
     ax.set_ylim(lo - fraction * (hi - lo), hi)
 
 
 def _top_room(ax, fraction: float = 0.3) -> None:
-    """Espaco em cima dos dados, para o rotulo do painel onde embaixo nao cabe (histogramas)."""
+    """Espaço em cima dos dados, para o rótulo do painel onde embaixo não cabe (histogramas)."""
     lo, hi = ax.get_ylim()
     ax.set_ylim(lo, hi + fraction * (hi - lo))
 
 
 def _styled(fn):
-    """Cria a figura dentro do estilo e poe virgula decimal em todos os eixos lineares."""
+    """Cria a figura dentro do estilo e põe vírgula decimal em todos os eixos lineares."""
     @functools.wraps(fn)
     def wrapper(*args, **kw):
         with mpl.rc_context(FIGURE_STYLE):
@@ -193,8 +163,8 @@ def _styled(fn):
 
 
 def light_colormap(name: str, start: float = 0.3):
-    """Mapa de cores sequencial do matplotlib sem a ponta quase branca, para a celula de um ponto
-    so nao sumir no fundo branco."""
+    """Mapa de cores sequencial sem a ponta quase branca, para a célula de um ponto só não sumir no
+    fundo branco."""
     from matplotlib.colors import ListedColormap
     return ListedColormap(mpl.colormaps[name](np.linspace(start, 1.0, 256)), name=f"{name}_claro")
 
@@ -204,10 +174,9 @@ POLARIZATION_CMAPS = ("Blues", "Reds")          # X em azul, Y em vermelho
 
 def polarization_overlay(ax, symbols, ideal, angle_deg: float, lim: float, bins: int | None = None,
                          vmax: float | None = None):
-    """As duas polarizacoes no mesmo plano: X em azul e Y em vermelho, cada uma com o seu mapa de
-    densidade, e Y girada de angle_deg so para as duas nao cairem uma sobre a outra (o giro e do
-    desenho, nao do sinal). Pontos ideais das duas em preto, sem os limiares. symbols: (2, n).
-    Devolve os dois mapas, para as barras de cores."""
+    """As duas polarizações no mesmo plano, X em azul e Y em vermelho, com Y girada de `angle_deg`
+    só no desenho. Pontos ideais em preto, sem os limiares. `symbols`: (2, n). Devolve os dois
+    mapas, para as barras de cores."""
     meshes = []
     turn = np.exp(1j * np.radians(angle_deg))
     for p, (row, cmap) in enumerate(zip(np.asarray(symbols), POLARIZATION_CMAPS)):
@@ -221,11 +190,10 @@ def polarization_overlay(ax, symbols, ideal, angle_deg: float, lim: float, bins:
 
 def density_map(ax, points, lim: float | None = None, bins: int | None = None,
                 vmax: float | None = None, cmap=None):
-    """Mapa de densidade de pontos complexos (histograma 2D, escala logaritmica, celulas vazias em
-    branco), num quadrado de lado 2*lim, sem grade. Serve a qualquer nuvem de pontos no plano I-Q,
-    em qualquer unidade. lim: padrao 1,1 vezes o percentil 99,9 de |I| e |Q|. bins: padrao a raiz
-    do numero de pontos, entre 60 e 250. cmap: padrao viridis. Devolve o mapa, para a barra de
-    cores."""
+    """Mapa de densidade de pontos complexos (histograma 2D em escala logarítmica, células vazias
+    em branco) num quadrado de lado 2·lim, sem grade. `lim`: padrão 1,1 vezes o percentil 99,9 de
+    |I| e |Q|. `bins`: padrão a raiz do número de pontos, entre 60 e 250. Devolve o mapa, para a
+    barra de cores."""
     y = np.ravel(np.asarray(points))
     if lim is None:
         lim = 1.1 * float(np.percentile(np.abs(np.concatenate([y.real, y.imag])), 99.9))
@@ -242,8 +210,8 @@ def density_map(ax, points, lim: float | None = None, bins: int | None = None,
 
 def constellation_density(ax, symbols, ideal, lim: float, bins: int | None = None,
                           vmax: float | None = None):
-    """Mapa de densidade dos simbolos recebidos (density_map), com os limiares de decisao
-    tracejados e os pontos ideais. Devolve o mapa, para a barra de cores."""
+    """Mapa de densidade dos símbolos recebidos, com os limiares de decisão tracejados e os pontos
+    ideais. Devolve o mapa, para a barra de cores."""
     mesh = density_map(ax, symbols, lim, bins, vmax)
     ideal = np.asarray(ideal)
     for levels, line in ((np.unique(np.round(ideal.real, 9)), ax.axvline),
@@ -258,13 +226,13 @@ def constellation_density(ax, symbols, ideal, lim: float, bins: int | None = Non
 
 
 def _bits_trace(b: Bits) -> tuple[np.ndarray, np.ndarray]:
-    # com mais de um bit por simbolo (QPSK), cada bit ocupa uma fracao do simbolo
+    # com mais de um bit por símbolo (QPSK), cada bit ocupa uma fração do símbolo
     sps = b.geometry.samples_per_symbol // b.geometry.bits_per_symbol
     x = np.repeat(b.data[0].astype(float), sps)
     return np.arange(x.size), x
 
 def _signals(pairs):
-    """Separa (sinal, rotulo, cor, unidade) por dominio, ignorando None."""
+    """Separa (sinal, rótulo, cor, unidade) por domínio, ignorando None."""
     el, op, bt = [], [], []
     for s, lab, cor, un in pairs:
         if s is None:
@@ -281,13 +249,13 @@ def _signals(pairs):
 def plot_io(entrada, saida, labels=("entrada", "saída"), title: str = "",
             units=(None, None), time_window: float | None = None,
             freq_span: float | None = None, resolution: float = 0.5e9):
-    """Entrada e saida de um componente, no tempo e na frequencia, com os paineis escolhidos pelo
-    dominio de cada sinal (Waveform eletrico ou optico, Bits ou None).
+    """Entrada e saída de um componente, no tempo e na frequência, com os painéis escolhidos pelo
+    domínio de cada sinal (Waveform elétrico ou óptico, Bits ou None).
 
-    time_window: duracao mostrada no tempo [s] (padrao: 32 simbolos, ou a janela se for menor).
-    freq_span: faixa de frequencia mostrada, +-freq_span no optico e 0..freq_span no eletrico [Hz].
-    resolution: media movel dos espectros [Hz] (analysis.optical_spectrum).
-    title: vai no rotulo do primeiro painel (o guia nao poe titulo dentro do grafico).
+    time_window: duração mostrada no tempo [s] (padrão: 32 símbolos, ou a janela se for menor).
+    freq_span: faixa mostrada, ±freq_span no óptico e 0..freq_span no elétrico [Hz].
+    resolution: média móvel dos espectros [Hz].
+    title: vai no rótulo do primeiro painel.
     """
     pairs = list(zip((entrada, saida), labels, (IN_COLOR, OUT_COLOR), units))
     el, op, bt = _signals(pairs)
@@ -361,8 +329,8 @@ def _unit(block):
     return getattr(block, "output_unit", None)
 
 def plot_stage(result, stage_id: str, **kw):
-    """plot_io da entrada e da saida de um estagio do resultado (Result.ids lista os estagios).
-    No mux, a entrada mostrada e a do primeiro canal."""
+    """plot_io da entrada e da saída de um estágio do resultado. No mux, a entrada mostrada é a do
+    primeiro canal."""
     st = result.stage(stage_id)
     prev = result.stage(st.inputs[0]) if st.inputs else None
     if isinstance(st.output, DigitalSignal) or (prev and isinstance(prev.output, DigitalSignal)):
@@ -376,8 +344,8 @@ def plot_stage(result, stage_id: str, **kw):
 
 @_styled
 def plot_chain(result, time_window: float | None = 2e-9, channel: int = 0):
-    """Visao da cadeia no tempo: um painel por estagio no caminho do canal (bits, sinal eletrico,
-    potencia optica, corrente), como a celula do MZM no notebook 07."""
+    """A cadeia no tempo: um painel por estágio no caminho do canal (bits, sinal elétrico, potência
+    óptica, corrente)."""
     stages = result.path(channel)
     fig, axes = plt.subplots(len(stages), 1, figsize=(9, 1.7 * len(stages)), sharex=True)
     axes = np.atleast_1d(axes)
@@ -390,7 +358,7 @@ def plot_chain(result, time_window: float | None = 2e-9, channel: int = 0):
             a.step(ref.grid.time[idx % ref.grid.n_samples] * 1e9, x, where="post",
                    color=COLORS["bits"])
             a.set(ylabel="bit")
-        elif isinstance(s, DigitalSignal):       # taxa do DSP: pontos, na polarizacao X
+        elif isinstance(s, DigitalSignal):       # taxa do DSP: pontos, na polarização X
             t = np.arange(s.samples.shape[1]) / s.sampling_rate * 1e9
             a.plot(t, s.samples[0].real, ".", ms=3, color=COLORS["I"])
             a.plot(t, s.samples[0].imag, ".", ms=3, color=COLORS["Q"])
@@ -422,18 +390,18 @@ def plot_chain(result, time_window: float | None = 2e-9, channel: int = 0):
 
 @_styled
 def plot_eye(result, channel: int = 0, max_traces: int = 400):
-    """Olho da corrente no fotodetector, com o instante de decisao, os niveis I1 e I0, o limiar
-    otimo e o fator Q medidos (kernels/decision.py)."""
+    """Olho da corrente no fotodetector, com o instante de decisão, os níveis I1 e I0, o limiar
+    ótimo e o fator Q medidos."""
     m = result.metrics[channel]
     i = result.output(f"ch{channel}.rx.photodiode").samples[0].real
     sps = result.resolved.channels[channel].samples_per_symbol
-    if hasattr(m, "eye_q"):               # PAM de varios niveis (kernels/decision.py, measure_pam)
+    if hasattr(m, "eye_q"):               # PAM de vários níveis
         return _plot_eye_pam(result, channel, m, i, sps, max_traces)
     last = min(m.last_symbol, m.first_symbol + max_traces)
     t, tr = analysis.eye(i, sps, m.delay, m.first_symbol, last)
     fig, ax = plt.subplots(1, 2, figsize=(10, 3.8), gridspec_kw={"width_ratios": [3, 1]})
     ax[0].plot(t, tr.T * 1e3, color=COLORS["entrada"], lw=0.4, alpha=0.35,
-               rasterized=True)          # 400 tracos: raster dentro do PDF/SVG, eixos e texto vetoriais
+               rasterized=True)          # traços em raster dentro do PDF; eixos e texto vetoriais
     for y, lab, ls in ((m.level_one, "$I_1$", "-"), (m.level_zero, "$I_0$", "-"),
                        (m.threshold, "$I_D$", "--")):
         ax[0].axhline(y * 1e3, color="black", ls=ls, lw=0.8)
@@ -457,7 +425,7 @@ def plot_eye(result, channel: int = 0, max_traces: int = 400):
     return fig
 
 def _plot_eye_pam(result, channel, m, current, sps, max_traces):
-    """Olho de um sinal PAM de varios niveis: os niveis, os limiares e o Q de cada olho."""
+    """Olho de um sinal PAM de vários níveis: os níveis, os limiares e o Q de cada olho."""
     from .kernels.mapping import gray_to_index
     c = next(x for x in result.system.channels if x.index == channel)
     k = c.modulation.bits_per_symbol
@@ -465,7 +433,7 @@ def _plot_eye_pam(result, channel, m, current, sps, max_traces):
     t, tr = analysis.eye(current, sps, m.delay, m.first_symbol, last)
     fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), gridspec_kw={"width_ratios": [3, 1]})
     ax[0].plot(t, tr.T * 1e3, color=COLORS["entrada"], lw=0.4, alpha=0.35,
-               rasterized=True)          # 400 tracos: raster dentro do PDF/SVG, eixos e texto vetoriais
+               rasterized=True)          # traços em raster dentro do PDF; eixos e texto vetoriais
     for y in m.levels:
         ax[0].axhline(y * 1e3, color="black", lw=0.8)
     for y in m.thresholds:
@@ -492,14 +460,13 @@ def _plot_eye_pam(result, channel, m, current, sps, max_traces):
 
 @_styled
 def plot_constellation(result, channel: int = 0, max_points: int | None = None):
-    """Constelacao de um canal coerente, como mapa de densidade: a corrente complexa do receptor
-    amostrada no instante de decisao e dividida pelo ganho complexo medido
-    (kernels/demodulation.py), com os pontos ideais e os limiares de decisao. Ao lado, o
-    histograma de cada quadratura. max_points: None usa todos os simbolos medidos."""
+    """Constelação de um canal coerente como mapa de densidade, com os pontos ideais e os limiares
+    de decisão, e o histograma de cada quadratura ao lado. `max_points`: None usa todos os
+    símbolos medidos."""
     m = result.metrics[channel]
     c = next(x for x in result.system.channels if x.index == channel)
     rc = next(x for x in result.resolved.channels if x.index == channel)
-    if channel in result.symbols:        # canal com rx.dsp: os simbolos ja equalizados
+    if channel in result.symbols:        # canal com DSP: os símbolos já equalizados
         return _plot_equalized(result.symbols[channel], constellation(c.modulation.name), m,
                                channel, max_points)
     i = result.output(f"ch{channel}.rx.frontend").samples[0]
@@ -524,12 +491,12 @@ def plot_constellation(result, channel: int = 0, max_points: int | None = None):
     return fig
 
 def _plot_equalized(symbols, ideal, m, channel: int, max_points: int | None):
-    """Uma constelacao por polarizacao, dos simbolos na saida do DSP (Result.symbols), como mapa
-    de densidade com a mesma escala de cores nas duas."""
+    """Uma constelação por polarização, dos símbolos na saída do DSP, com a mesma escala de cores
+    nas duas."""
     n_pol = symbols.shape[0]
     fig, axes = plt.subplots(1, n_pol, figsize=(4.6 * n_pol + 0.8, 4.6), squeeze=False)
-    # limite dos eixos: 1,25 vezes o maior nivel, ou mais se as nuvens passarem disso (pouca SNR,
-    # ou BPSK e QPSK, em que todos os pontos estao na borda)
+    # limite dos eixos: 1,25 vezes o maior nível, ou mais se as nuvens passarem disso (pouca SNR,
+    # ou BPSK e QPSK, em que todos os pontos estão na borda)
     shown = symbols if max_points is None else symbols[:, :max_points]
     lim = max(1.25 * max(np.abs(ideal.real).max(), np.abs(ideal.imag).max()),
               1.05 * float(np.percentile(np.abs(np.concatenate([shown.real, shown.imag], axis=None)),
@@ -550,11 +517,8 @@ def _plot_equalized(symbols, ideal, m, channel: int, max_points: int | None):
 @_styled
 def plot_sweep(sweeps, labels=None, channel: int = 0, scale: float = 1e-3,
                xlabel: str = "comprimento da fibra (km)", ber_floor: float = 1e-40):
-    """Fator Q e BER ao longo de uma ou mais varreduras (pipelines.runner.sweep).
-
-    Linha: BER estimada por ½erfc(Q/√2), mostrada a partir de `ber_floor` (com Q = 27 a formula
-    da 1e-162, que nenhuma medida alcanca). Circulos vazios: BER contada, so nos pontos com erros
-    (onde ha erros suficientes para contar, ela e a referencia da estimativa por Q)."""
+    """Fator Q e BER ao longo de uma ou mais varreduras. Linha: BER estimada por ½erfc(Q/√2), a
+    partir de `ber_floor`. Círculos vazios: BER contada, só nos pontos com erros."""
     if not isinstance(sweeps, (list, tuple)):
         sweeps = [sweeps]
     labels = labels or [s.parameter for s in sweeps]

@@ -1,6 +1,6 @@
 # IMDD com PAM4 e modulacao externa: laser CW -> MZM -> fibra -> fotodetector.
 # Rodar:  simcopy run examples/imdd_pam4_mzm.yaml -o resultados/pam4
-# Unidades do SI. Guia: docs/sistema_imdd.md, secao 11.
+# Unidades do SI. Guia: memory/docs/sistema_imdd.md, secao 11.
 
 system:
   center_wavelength: 1550.0e-9

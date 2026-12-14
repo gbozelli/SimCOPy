@@ -72,3 +72,37 @@ def test_gamma_from_n2(n2, effective_area, wavelength, exp):
 ])
 def test_effective_length(length, attenuation, exp):
   assert units.effective_length(length, attenuation) == approx(exp, abs=0.005)
+
+@pytest.mark.parametrize("number, volume, exp", [
+  (2.25e8, 1.8e-16, 1.25e24), (1e8, 1e-16, 1e24), (1e8, 1.0, 1e8), (0.0, 1.8e-16, 0.0),
+])
+def test_number_to_density(number, volume, exp):
+  assert units.number_to_density(number, volume) == approx(exp, rel=1e-12, abs=0)
+
+@pytest.mark.parametrize("density, volume, exp", [
+  (1.25e24, 1.8e-16, 2.25e8), (1e24, 1e-16, 1e8), (1e8, 1.0, 1e8), (0.0, 1.8e-16, 0.0),
+])
+def test_density_to_number(density, volume, exp):
+  assert units.density_to_number(density, volume) == approx(exp, rel=1e-12, abs=0)
+
+@pytest.mark.parametrize("x", [3.7e20, 1.25e24, 2.25e8, 1.0])
+@pytest.mark.parametrize("volume", [1e-16, 1.8e-16, 1.0])
+def test_density_round_trip(x, volume):
+  assert units.number_to_density(units.density_to_number(x, volume), volume) == \
+      approx(x, rel=1e-12, abs=0)
+
+@pytest.mark.parametrize("gain_number_form, volume, exp", [
+  (6e3, 1e-16, 6e-13), (1e4, 1e-16, 1e-12), (1.9594e4, 1.8e-16, 3.52692e-12), (6e3, 1.0, 6e3),
+])
+def test_gain_coefficient_from_number_form(gain_number_form, volume, exp):
+  assert units.gain_coefficient_from_number_form(gain_number_form, volume) == \
+      approx(exp, rel=1e-12, abs=0)
+
+@pytest.mark.parametrize("photons, exp", [
+  (146300.37494201775, 0.00413773335687485), (0.0, 0.0), (1.0, 2.8282452e-8),
+])
+@pytest.mark.parametrize("volume", [1e-16, 1.8e-16, 1.0])
+def test_facet_power(photons, exp, volume):
+  pe = units.facet_power(photons / volume, volume, 88174252.35294119, 5005.647198115303,
+                         1.2815779723541474e-19)
+  assert pe == approx(exp, rel=1e-7, abs=0)

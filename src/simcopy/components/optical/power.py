@@ -1,4 +1,5 @@
-"""Controle de potencia de lancamento (arquitetura, anexo A.4: PowerControl no fim do build_tx)."""
+"""Controle de potência de lançamento."""
+
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
@@ -8,7 +9,7 @@ from ...core.signals import Domain, SignalError, Waveform
 
 @dataclass(frozen=True)
 class PowerControl:
-    """Escala o campo para a potencia media `power` [W], somando as polarizacoes."""
+    """Escala o campo para a potencia media `power` [W], somando as polarizações."""
     power: float
     id: str = "tx.power"
     output_unit: ClassVar[str] = "sqrt(W)"

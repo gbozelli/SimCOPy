@@ -1,17 +1,4 @@
-"""Formatacao de pulso de Nyquist do transmissor coerente (docs/sistema_coerente.md, secao 2).
-
-Codigo do professor (draft.py, `DAC_Nyquist`): os simbolos viram um trem de impulsos, um a cada
-`samples_per_symbol` amostras, e o espectro passa por uma janela plana ate (1 - rolloff)*Rs/2 que
-cai em cosseno ate (1 + rolloff)*Rs/2. E o espectro de cosseno levantado:
-    H(f) = 1                                             |f| <= (1 - r)*Rs/2
-    H(f) = (1/2)*{1 + cos[pi*(|f| - (1 - r)*Rs/2)/(r*Rs)]}   ate (1 + r)*Rs/2
-    H(f) = 0                                             acima
-Como a soma das replicas de H espacadas de Rs e constante (criterio de Nyquist), o sinal vale
-exatamente o simbolo no centro de cada simbolo: nao ha interferencia entre simbolos na saida do
-transmissor. Entre os simbolos o sinal passa dos niveis da constelacao.
-
-O filtro e aplicado na FFT, que trata a janela como periodica, como no professor.
-"""
+"""Formatação de pulso de Nyquist do transmissor coerente."""
 from __future__ import annotations
 import numpy as np
 
@@ -29,17 +16,13 @@ def raised_cosine_response(freq, symbol_rate: float, rolloff: float) -> np.ndarr
     return h
 
 def root_raised_cosine_response(freq, symbol_rate: float, rolloff: float) -> np.ndarray:
-    """Raiz do cosseno levantado: o filtro do transmissor do VPI (`NyquistResponse =
-    squareRootRaisedCosine`). O criterio de Nyquist so fecha depois do filtro casado do receptor,
-    que tem a mesma resposta: o produto dos dois e o cosseno levantado."""
+    """Raiz do cosseno levantado."""
     return np.sqrt(raised_cosine_response(freq, symbol_rate, rolloff))
 
 def shape_pulses(symbols, samples_per_symbol: int, response) -> np.ndarray:
-    """Simbolos complexos -> sinal I(t) + i*Q(t) com `samples_per_symbol` amostras por simbolo.
-
-    `response` e H(f) no eixo da FFT do sinal de saida (len(symbols)*samples_per_symbol pontos).
-    O trem de impulsos leva o fator `samples_per_symbol`, como no professor, para que o sinal
-    valha o simbolo no centro do simbolo (amostra k*samples_per_symbol).
+    """Símbolos complexos -> sinal I + iQ com `samples_per_symbol` amostras por símbolo, filtrado por
+    `response` (H(f) no eixo da FFT da saída). O sinal vale o símbolo na amostra
+    k·samples_per_symbol.
     """
     a = np.asarray(symbols, dtype=complex)
     sps = int(samples_per_symbol)

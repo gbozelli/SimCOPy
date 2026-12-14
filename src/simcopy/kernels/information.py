@@ -1,36 +1,13 @@
-"""Informacao mutua (MI) e informacao mutua generalizada (GMI) a partir dos simbolos recebidos
-(docs/sistema_coerente.md, secao 12).
-
-Nao estao no Agrawal. Referencia usual: A. Alvarado, E. Agrell, D. Lavery, R. Maher e P. Bayvel,
-"Replacing the soft-decision FEC limit paradigm in the design of optical communication systems",
-J. Lightw. Technol. 33, 4338 (2015).
-
-Com simbolos equiprovaveis de uma constelacao de M = 2^k pontos, e um decodificador que supoe
-ruido gaussiano circular de variancia s2 (a medida nos proprios simbolos), para N simbolos
-recebidos y_n com x_n transmitido:
-
-    MI  = k - (1/N) * sum_n log2 { sum_j exp[-(|y_n - c_j|^2 - |y_n - x_n|^2)/s2] }
-    GMI = k - (1/N) * sum_n sum_i log2 { 1 + exp[-(1 - 2*b_ni)*L_ni] }
-    L_ni = ln sum_{j: bit i de c_j = 0} exp(-|y_n - c_j|^2/s2)
-         - ln sum_{j: bit i de c_j = 1} exp(-|y_n - c_j|^2/s2)
-
-em bits por simbolo. A MI e a taxa alcancavel com decodificacao por simbolo, a GMI com
-decodificacao bit a bit (codigo binario com entrelacamento), que e o caso dos codigos usados em
-sistemas opticos. GMI <= MI <= k. Quando cada bit e uma decisao independente (BPSK, QPSK), as duas
-coincidem. A GMI depende do mapeamento de bits: aqui e o de Gray de kernels/mapping.py.
-
-O ruido real nao e gaussiano (imagem de quadratura, vazamento de portadora, nao linearidade): os
-valores sao os que um decodificador gaussiano alcancaria com esse sinal, nao a capacidade do canal.
-"""
+"""Informação mútua (MI) e informação mútua generalizada (GMI)."""
 from __future__ import annotations
 import numpy as np
 from scipy.special import logsumexp
 
 def information_rates(received, sent, points, noise_variance: float | None = None,
                       chunk: int = 16384) -> tuple[float, float]:
-    """(MI, GMI) em bits por simbolo, de simbolos recebidos `received` (n,) e transmitidos `sent`
-    (n,), para a constelacao `points` na ordem do valor inteiro dos bits (kernels/mapping.py,
-    `constellation`). `noise_variance`: variancia do ruido complexo; None = medida, mean|y - x|^2.
+    """(MI, GMI) em bits por símbolo, de símbolos recebidos e transmitidos (n,), para a constelação
+    `points` na ordem do valor inteiro dos bits. `noise_variance`: variância do ruído complexo;
+    None = medida, mean|y − x|².
     """
     y = np.asarray(received, dtype=complex)
     x = np.asarray(sent, dtype=complex)

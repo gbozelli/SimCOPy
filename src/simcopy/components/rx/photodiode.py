@@ -1,4 +1,4 @@
-"""Fotodetector p-i-n como bloco (docs/fotodetectores.md, secao 5; notebook 07, funcao detect)."""
+"""Fotodetector p-i-n do receptor IMDD."""
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
@@ -10,10 +10,7 @@ from ...kernels.photodetector import photocurrent, receiver_noise
 
 @dataclass(frozen=True)
 class Photodiode:
-    """Campo optico (n_pol, N) -> corrente [A] num Waveform eletrico (1, N) com parte imaginaria
-    nula (D-5): R*(|A_x|^2 + |A_y|^2) + I_d, mais ruido de disparo e termico, filtrado pelo
-    passa-baixas de banda bandwidth_factor * symbol_rate (C-22). Ruido de ctx.rng_for(id, "noise").
-    """
+    """Campo óptico -> corrente [A] com ruído de disparo e térmico, filtrada."""
     photodiode: PhotodiodeConfig
     symbol_rate: float
     id: str = "rx.photodiode"

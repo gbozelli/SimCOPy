@@ -1,13 +1,4 @@
-"""CLI minima.
-
-    python -m simcopy.cli validate examples/400zr_4ch_75ghz.yaml
-    python -m simcopy.cli run examples/imdd_ook_mzm.yaml -o resultados/mzm
-    python -m simcopy.cli sweep examples/imdd_ook_dml.yaml --param link.spans[0].fiber.length \
-        --range 20e3 40e3 1e3 -o resultados/dml
-
-`run` e `sweep` aceitam YAML ou JSON. Com -o, gravam as metricas em JSON e, se o matplotlib
-estiver instalado (pip install -e ".[figures]"), um grafico por estagio, a cadeia e o olho.
-"""
+"""Linha de comando: validate, resolve, run e sweep sobre um cenário em YAML ou JSON."""
 from __future__ import annotations
 import argparse
 import json
@@ -41,7 +32,7 @@ def _save_json(path: Path, data: dict):
     print(f"gravado: {path}")
 
 def _plottable(result, sid: str) -> bool:
-    """plot_stage serve a estagios com entrada, na grade da simulacao (nao na taxa do DSP)."""
+    """plot_stage serve a estágios com entrada, na grade da simulação (não na taxa do DSP)."""
     st = result.stage(sid)
     signals = [st.output] + [result.output(i) for i in st.inputs[:1]]
     return bool(st.inputs) and all(hasattr(s, "grid") or hasattr(s, "data") for s in signals)

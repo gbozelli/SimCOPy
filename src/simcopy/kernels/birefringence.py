@@ -1,8 +1,7 @@
 """
 Birefringência e PMD, modelo de passo grosso.
-O sorteio uniforme segue o método de quaternios de BIFROST, com quatro gaussianas normalizadas
-para um ponto na hiperesfera S³.
-ref: (Banner et al.,Phys. Rev. Applied, arXiv:2510.01212, eq. 17).
+O sorteio uniforme segue o BIFROST: quatro gaussianas normalizadas dão um ponto uniforme na
+hiperesfera S³.
 """
 
 from __future__ import annotations
