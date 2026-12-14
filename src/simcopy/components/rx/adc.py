@@ -1,10 +1,4 @@
-"""Conversor analogico-digital e receptor cego como blocos (docs/sistema_coerente.md, secao 12;
-kernels/adc.py, kernels/dsp.py).
-
-Os dois trabalham com o sinal na taxa do DSP (`DigitalSignal`), fora da grade da simulacao: o ADC
-entrega 2 amostras por simbolo e o receptor cego devolve 1 amostra por simbolo, os simbolos.
-Nenhum dos dois usa os dados transmitidos nem sorteia nada.
-"""
+"""Conversor analógico-digital e receptor cego, na taxa do DSP."""
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
@@ -16,14 +10,7 @@ from ...kernels.dsp import blind_receiver
 
 @dataclass(frozen=True)
 class ADC:
-    """Corrente complexa I + i*Q na grade da simulacao -> `DigitalSignal` a adc.samples_per_symbol
-    amostras por simbolo, com a parte real e a imaginaria de cada polarizacao quantizadas em
-    adc.resolution_bits bits (0 = sem quantizar).
-
-    A amostragem pega uma amostra a cada (amostras por simbolo da grade)/(amostras por simbolo do
-    ADC), a partir de `sampling_offset`. Nao ha recuperacao de relogio: o relogio do ADC e o da
-    simulacao, e a fase de amostragem, qualquer que seja, fica com o equalizador fracionario.
-    """
+    """Corrente complexa na grade da simulação -> sinal digital amostrado e quantizado."""
     adc: ADCConfig
     symbol_rate: float
     sampling_offset: int = 0
@@ -46,14 +33,7 @@ class ADC:
 
 @dataclass(frozen=True)
 class BlindReceiver:
-    """`DigitalSignal` a 2 amostras por simbolo -> `DigitalSignal` com os simbolos (1 amostra por
-    simbolo), pela cadeia cega de kernels/dsp.py (`blind_receiver`): espaco de Stokes, equalizador
-    adaptativo, desvio de frequencia, busca cega de fase e ajuste dirigido por decisao.
-
-    A saida ainda nao esta casada com os dados: cada linha pode ser qualquer das duas polarizacoes
-    transmitidas, com um atraso de alguns simbolos e um giro de multiplo de 2*pi/S. Quem resolve
-    isso e a medida (kernels/demodulation.py, `measure_blind`), como o `SynchDSP` do VPI.
-    """
+    """Sinal digital a 2 amostras por símbolo -> símbolos, sem os dados transmitidos."""
     modulation: str
     taps: int = 7
     step_size: float = 1e-3
@@ -67,7 +47,7 @@ class BlindReceiver:
     output_unit: ClassVar[str] = "adimensional"
 
     def frequency_offset(self, x: DigitalSignal) -> float:
-        """Desvio de frequencia estimado [Hz] (refaz a cadeia)."""
+        """Desvio de frequência estimado [Hz]. Refaz a cadeia inteira."""
         return self._run(x)[1] * x.symbol_rate
 
     def _run(self, x: DigitalSignal):

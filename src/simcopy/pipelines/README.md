@@ -1,0 +1,75 @@
+# pipeline
+
+No pipeline ocorre a simulação em si, e a entrega dos resultados. Por exemplo, ao carregar um arquivo '.yaml', o fluxo natural é esse:
+
+carregar -> resolver -> validar -> montar -> rodar -> medir
+
+Num diagrama de fluxos, a informação fica assim:
+
+```mermaid
+flowchart TD
+    arquivo[/"arquivo YAML ou JSON"/] --> io["carregamento e chegagem"]
+  subgraph carregamento["config"]
+    io -->|"para no primeiro erro"| fim1(["não carrega"])
+    io --> configs["SystemConfig + SimulationConfig"]
+  end
+    subgraph validacao["validation"]
+        validate["validação"] --> resolve["configurações derivadas entre classes"]
+        resolve --> regras["regras"]
+        regras --> lista["lista de violações"]
+    end
+
+    configs --> validate
+
+    lista --> erro{"algum erro?"}
+    erro -->|sim| fim2(["simulação não roda"])
+  subgraph componentes["components"]
+    erro -->|não| montagem["montagem dos blocos"]
+    montagem -->|"o que ainda não foi implementado"| fim3(["não monta"])
+  subgraph kernel["kernels"]
+    montagem --> roda["roda a simulação"]
+  end
+    roda --> resultado(["resultado de medição + avisos"])
+  end
+```
+
+Ao final da simulação, são entregues as métricas (SER, BER, fator Q, SNR), a saída de cada estágio no domínio do tempo. Estágios são um conjunto de componentes, denominados como transmissão, enlace e recepção.
+
+
+## sweep
+
+O sweep pode ser feito quando queremos analisar uma ou mais variáveis dentro de um intervalo. Por exemplo, quando queremos analisar a variação da BER conforme a potência varia entre um valor mínimo e um valor máximo. Os cálculos também podem ser reaproveitados: se variamos um parâmetro na fibra, não precisamos calcular novamente a saída do receptor, já que ela sempre será a mesma:
+
+```python
+from simcopy.pipelines.runner import run_file, sweep
+
+r = run_file("examples/imdd_ook_mzm.yaml")
+r.metrics[0].q                      # fator Q do canal 0
+r.output("link.span0.fiber")        # sinal na saida de qualquer estagio
+s = sweep(r.system, r.simulation, "link.spans[0].fiber.length", np.arange(20e3, 41e3, 1e3))
+```
+
+## imdd,py
+
+A montagem devolve uma lista de (id, bloco, entradas), na ordem de execução. `entradas` sao os ids dos estágios cujas saídas o bloco recebem. Com um só canal: transmissor -> enlace -> receptor. Com N canais: N transmissores -> mux -> enlace (campo agregado) -> N receptores.
+As condicionais da cascata são escolhas da montagem. Os ids sao a chave das sementes dos blocos novos e o rotulo de cada estagio no resultado.
+
+## coherent.py
+
+Montagem do sistema coerente. Ordem de execução por canal (entre parênteses, os estágios opcionais):
+
+```
+bits -> acionamento de Nyquist -> laser CW -> modulador IQ -> (controle de potência)
+N canais -> mux -> enlace (booster, fibras, amplificadores)
+(filtro do canal) -> oscilador local -> híbrida de 90° + detecção balanceada
+com DSP:   compensação de dispersão -> (desvio de frequência) -> (filtro casado)
+DSP cego:  ADC -> receptor cego
+```
+
+O laser CW é um estágio próprio. O modulador recebe a portadora e o sinal elétrico, e o oscilador local travado no laser do transmissor recebe a mesma saída do laser. O laser só usa a entrada para saber a grade e o canal. O oscilador local livre é outro laser CW, com o seu próprio ruído de fase.
+Com mais de um canal, o mux leva cada canal para a sua posição, e cada receptor começa pelo filtro óptico do seu canal. O oscilador local fica na frequência do canal mais o desvio pedido na configuração.
+A parte do DSP que usa os símbolos transmitidos (instante, polarização, fase, equalizador) fica na medida ('kernels/demodulation.py'). No modo cego, a medida só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece na medida, sem quantização.
+A montagem ainda recusa:
+- 32QAM,
+- dupla polarização sem DSP,
+- pulso de raiz do cosseno levantado sem DSP (falta o filtro casado),

@@ -1,40 +1,4 @@
-"""Medida do receptor coerente: sincronismo, EVM, BER contada, fator Q, MI e GMI
-(docs/sistema_coerente.md, secoes 4, 11 e 12).
-
-Sincronismo (decisao de 2026-11-14): o simulador conhece os simbolos transmitidos, entao o instante
-dos simbolos sai da correlacao circular entre o sinal recebido e o trem de simbolos transmitido,
-procurada na janela inteira. O codigo do professor (draft.py, `QAM_receiver`) correlaciona com uma
-sequencia de sincronismo BPSK no inicio do quadro; essa alternativa esta descrita no guia.
-
-Escala e fase: um ganho complexo g, de minimos quadrados entre os simbolos recebidos r e os
-transmitidos a, g = sum(r*conj(a))/sum(|a|^2), tira a escala da corrente e uma rotacao constante
-da constelacao. Nao corrige fase que varia no tempo: sem recuperacao de portadora, um oscilador
-local com desvio de frequencia ou ruido de fase proprio aparece como EVM e erros.
-
-EVM (rms, relativa a potencia media da constelacao): sqrt(sum|r/g - a|^2 / sum|a|^2). Com ruido
-aditivo, SNR = 1/EVM^2.
-
-Fator Q (Agrawal, Eq. 10.3.2 e 10.3.7): no BPSK e no QPSK cada bit e uma decisao binaria numa
-quadratura, com niveis I1 = -I0. Juntando as decisoes de todos os bits,
-    Q = (I1 - I0)/(s1 + s0),   BER = (1/2)*erfc(Q/sqrt(2)),
-a mesma conta de kernels/decision.py. O limiar e zero (niveis simetricos).
-
-QAM quadrado (16QAM, 64QAM): os bits nao sao decisoes binarias, entao o fator Q acima nao se
-aplica. `ber_q` passa a ser a BER que a SNR medida daria com ruido gaussiano e codigo de Gray,
-    BER = (4/k)*(1 - 1/sqrt(M))*(1/2)*erfc{sqrt[3*SNR/(2*(M - 1))]},   k = log2(M),
-que para o 16QAM e (3/8)*erfc(sqrt(SNR/10)), a mesma do ajuste do pacote
-(reference/vpi/ajuste_abc.py). E a aproximacao usual de vizinho mais proximo, nao esta no Agrawal.
-`q` e o fator Q equivalente, o que daria essa BER pela Eq. 10.3.2.
-
-MI e GMI (kernels/information.py): em bits por simbolo e por polarizacao, com a variancia do ruido
-medida nos proprios simbolos.
-
-Tres caminhos:
-- sem rx.dsp (`measure_coherent`): uma polarizacao, so o instante dos simbolos e um ganho complexo;
-- rx.dsp com os simbolos conhecidos (`measure_data_aided`): a cadeia de kernels/dsp.py;
-- rx.dsp cego (`measure_blind`): os simbolos ja saem do receptor cego. A medida so os casa com os
-  dados (polarizacao, atraso e giro), como o `SynchDSP` do VPI, e conta os saltos de fase.
-"""
+"""Medida do receptor coerente: sincronismo, EVM, BER, fator Q, MI e GMI."""
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
@@ -47,8 +11,8 @@ from .mapping import (BINARY_PER_QUADRATURE, BITS_PER_SYMBOL, ROTATIONAL_SYMMETR
 
 @dataclass(frozen=True)
 class CoherentMeasurement:
-    q: float                      # fator Q das decisoes binarias (Eq. 10.3.7), ou o equivalente
-    ber_q: float                  # (1/2)*erfc(Q/sqrt(2)), Eq. 10.3.2
+    q: float                      # fator Q das decisoes binarias, ou o equivalente
+    ber_q: float                  # (1/2)*erfc(Q/sqrt(2))
     ber_counted: float            # erros / bits
     errors: int
     n_bits: int                   # bits usados na medida (sem as guardas)
@@ -72,21 +36,23 @@ class CoherentMeasurement:
     phase_slips: int = 0          # saltos de fase do receptor cego, contados contra os dados
 
 def ber_square_qam(snr, modulation: str):
-    """BER de um QAM quadrado com codigo de Gray e ruido gaussiano, para a SNR linear `snr`
-    (Es/N0): aproximacao de vizinho mais proximo. No 16QAM, (3/8)*erfc(sqrt(snr/10))."""
+    """BER de um QAM quadrado com Gray e ruído gaussiano (vizinho mais próximo), para a SNR linear
+    Es/N0.
+    """
     k = BITS_PER_SYMBOL[modulation]
     m = 2 ** k
     return (4.0 / k) * (1.0 - 1.0 / np.sqrt(m)) * 0.5 * erfc(
         np.sqrt(3.0 * np.asarray(snr, dtype=float) / (2.0 * (m - 1))))
 
 def ber_16qam(snr):
-    """BER do 16QAM com codigo de Gray e ruido gaussiano, para a SNR linear `snr` (Es/N0)."""
+    """BER do 16QAM: (3/8)·erfc(√(SNR/10))."""
     return ber_square_qam(snr, "16QAM")
 
 def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float, delay: int,
                    first_symbol: int, last_symbol: int, phase_slips: int = 0) -> CoherentMeasurement:
-    """Metricas de simbolos ja normalizados (n_pol, n) contra os bits transmitidos (n_pol,
-    n*bits_por_simbolo): EVM, erros de simbolo e de bit, MI e GMI, no total e por polarizacao."""
+    """Métricas de símbolos já normalizados (n_pol, n) contra os bits transmitidos (n_pol, n·k):
+    EVM, erros de símbolo e de bit, MI e GMI, no total e por polarização.
+    """
     y = np.atleast_2d(np.asarray(received, dtype=complex))
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
     a = np.array([map_bits(row, modulation) for row in b])
@@ -126,9 +92,9 @@ def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float
 
 def measure_data_aided(signal, bits, modulation: str, samples_per_symbol: int, guard: int, *,
                        taps: int, phase_window: int, block_length: int):
-    """Medida com o DSP de simbolos conhecidos (kernels/dsp.py). `signal` (n_pol, N) ja passou
-    pela compensacao de dispersao e, se houver, pelo filtro casado. `bits` (n_pol,
-    n_sym*bits_por_simbolo). Devolve (CoherentMeasurement, simbolos equalizados)."""
+    """Medida com o DSP de símbolos conhecidos. `signal` (n_pol, N) já sem dispersão; `bits`
+    (n_pol, n_sym·k). Devolve (medida, símbolos equalizados).
+    """
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
     k_bits = BITS_PER_SYMBOL[modulation]
     a = np.array([map_bits(row, modulation) for row in b])
@@ -144,15 +110,9 @@ SYNC_BLOCK = 128          # simbolos por bloco da correlacao que casa a saida ce
 SYNC_MAX_LAG = 16         # atraso maximo procurado [simbolos]: o equalizador desloca poucos simbolos
 
 def align_to_transmitted(symbols, sent, modulation: str):
-    """Casa as saidas do receptor cego (n_pol, n) com os simbolos transmitidos (n_pol, n).
-
-    Para cada par (saida p, polarizacao transmitida q) e cada atraso de -SYNC_MAX_LAG a
-    +SYNC_MAX_LAG simbolos, soma |correlacao|^2 em blocos de SYNC_BLOCK simbolos. A soma em blocos
-    nao depende do giro de cada bloco, entao funciona mesmo com saltos de fase. Fica o par e o
-    atraso de maior soma. Em cada bloco, o giro (multiplo de 2*pi/S) que alinha a saida aos dados:
-    o giro mais frequente e tirado do bloco inteiro, e cada mudanca de giro entre blocos vizinhos
-    conta como um salto de fase.
-    Devolve (simbolos alinhados (n_pol, n), saltos de fase, atrasos por polarizacao).
+    """Casa a saída do receptor cego (n_pol, n) com os símbolos transmitidos: polarização, atraso
+    (até SYNC_MAX_LAG símbolos) e giro de múltiplo de 2π/S, em blocos de SYNC_BLOCK símbolos.
+    Devolve (símbolos alinhados, saltos de fase, atrasos por polarização).
     """
     y = np.atleast_2d(np.asarray(symbols, dtype=complex))
     a = np.atleast_2d(np.asarray(sent, dtype=complex))
@@ -188,11 +148,9 @@ def align_to_transmitted(symbols, sent, modulation: str):
     return out, slips, tuple(chosen)
 
 def measure_blind(symbols, bits, modulation: str, guard: int):
-    """Medida do receptor cego. `symbols` (n_pol, n) sao a saida do receptor cego
-    (kernels/dsp.py, `blind_receiver`), ja na escala da constelacao. Nao ha ganho nem fase
-    ajustados com os dados: so a polarizacao, o atraso e um giro constante por polarizacao. Um
-    salto de fase no meio do bloco aparece como erros e entra em `phase_slips`.
-    Devolve (CoherentMeasurement, simbolos alinhados sem as guardas)."""
+    """Medida do receptor cego: só alinha polarização, atraso e giro. Devolve (medida, símbolos
+    alinhados sem as guardas).
+    """
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
     k_bits = BITS_PER_SYMBOL[modulation]
     a = np.array([map_bits(row, modulation) for row in b])
@@ -208,8 +166,7 @@ def measure_blind(symbols, bits, modulation: str, guard: int):
 
 # ------------------------------------------------------------------- sem DSP -------------------
 def symbol_timing(signal, symbols, samples_per_symbol: int) -> int:
-    """Atraso d [amostras] que maximiza |sum_k signal[k*sps + d]*conj(symbols[k])|, procurado em
-    toda a janela (correlacao circular pela FFT). Sai entre -N/2 e N/2."""
+    """Atraso d [amostras], entre −N/2 e N/2, que maximiza |Σ signal[k·sps + d]·conj(symbols[k])|."""
     x = np.asarray(signal, dtype=complex)
     a = np.asarray(symbols, dtype=complex)
     sps = int(samples_per_symbol)
@@ -223,18 +180,15 @@ def symbol_timing(signal, symbols, samples_per_symbol: int) -> int:
 
 def sample_symbols(signal, samples_per_symbol: int, delay: int, first_symbol: int,
                    last_symbol: int) -> np.ndarray:
-    """Uma amostra por simbolo, no instante de decisao, dos simbolos first_symbol a last_symbol - 1."""
+    """Uma amostra por símbolo, no instante de decisão, dos símbolos first_symbol a last_symbol − 1."""
     x = np.asarray(signal)
     k = np.arange(first_symbol, last_symbol)
     return x[(k * int(samples_per_symbol) + delay) % x.size]
 
 def measure_coherent(signal, bits, modulation: str, samples_per_symbol: int,
                      guard: int) -> CoherentMeasurement:
-    """Mede um sinal I + i*Q (N,) de uma polarizacao contra os bits transmitidos, sem DSP: so o
-    instante dos simbolos e um ganho complexo.
-
-    Os `guard` simbolos de cada borda da janela ficam fora da medida, como no IMDD
-    (config/resolve.py, `edge_guard_symbols`).
+    """Mede um sinal I + iQ (N,) de uma polarização, sem DSP: instante dos símbolos e ganho
+    complexo. Os `guard` símbolos de cada borda ficam fora.
     """
     x = np.asarray(signal, dtype=complex)
     b = np.asarray(bits).astype(np.uint8)

@@ -43,3 +43,19 @@ def gamma_from_n2(n2, effective_area, wavelength):
 def effective_length(length, attenuation_db_per_m):
     a = db_per_m_to_np_per_m(attenuation_db_per_m)
     return length if a == 0.0 else (1.0 - np.exp(-a * length)) / a
+
+def number_to_density(x, volume):
+    """Número de partículas (elétrons ou fótons) -> densidade [1/m^3]."""
+    return x / volume
+
+def density_to_number(x, volume):
+    """Densidade [1/m^3] -> número de partículas."""
+    return x * volume
+
+def gain_coefficient_from_number_form(gain_number_form, volume):
+    """G_N da forma em número [1/s] -> Gamma*v_g*sigma_g da forma em densidade [m^3/s]."""
+    return gain_number_form * volume
+
+def facet_power(photon_density, volume, group_velocity, mirror_loss, photon_energy):
+    """Potência emitida por faceta [W]: P_e = (1/2)*v_g*alpha_mir*h*f*S*V."""
+    return 0.5 * group_velocity * mirror_loss * photon_energy * photon_density * volume

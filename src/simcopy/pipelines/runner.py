@@ -1,15 +1,4 @@
-"""Execucao: carregar, resolver, validar, montar, rodar e medir (arquitetura, secao 6.3).
-
-    from simcopy.pipelines.runner import run_file, sweep
-    r = run_file("examples/imdd_ook_mzm.yaml")
-    r.metrics[0].q                      # fator Q do canal 0
-    r.output("link.span0.fiber")        # sinal na saida de qualquer estagio
-    s = sweep(r.system, r.simulation, "link.spans[0].fiber.length", np.arange(20e3, 41e3, 1e3))
-
-Cada estagio guarda a saida (as "sondas": docs/mapa_arquitetura.md, 5.12), para os graficos de
-simcopy.plotting. Numa varredura, os estagios cujo bloco e cujo contexto nao mudaram sao
-reaproveitados do ponto anterior: variando o comprimento da fibra, o transmissor roda uma vez so.
-"""
+""""Runner monta o pipeline, roda os estágios e mede os resultados."""
 from __future__ import annotations
 import dataclasses
 import re
@@ -31,14 +20,16 @@ from ..validation.rules import validate
 from .coherent import build as build_coherent, measured_stage
 from .imdd import build as build_imdd
 
-# Estagio que entrega o sinal medido de cada tipo de canal; a primeira entrada dele e o sinal
-# optico recebido.
+# Estágio que entrega o sinal medido
 RX_STAGE = {"imdd": "rx.photodiode", "dcs": "rx.frontend"}
 Measurement = QMeasurement | PAMMeasurement | CoherentMeasurement
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved):
-    """Montagem pelo tipo dos canais: IMDD (pipelines/imdd.py) ou coerente
-    (pipelines/coherent.py)."""
+    """
+    Montagem pelo tipo dos canais.
+    IMDD: pipelines/imdd.py
+    DCS: pipelines/coherent.py
+    """
     kinds = {c.kind for c in system.channels}
     if kinds == {"dcs"}:
         return build_coherent(system, simulation, resolved)
@@ -51,10 +42,10 @@ def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved
 class Stage:
     id: str
     block: Any
-    output: Any                       # Bits, Waveform ou DigitalSignal (taxa do DSP)
-    seconds: float                    # tempo de execucao (0 se reaproveitado)
+    output: Any                       # Sinal
+    seconds: float                    # tempo de execução (0 se reaproveitado)
     reused: bool = False
-    inputs: tuple[str, ...] = ()      # ids dos estagios que alimentam este (varios no mux)
+    inputs: tuple[str, ...] = ()      # ids dos estágios que alimentam este (vários no mux)
 
 @dataclass
 class Result:
@@ -63,9 +54,9 @@ class Result:
     resolved: Resolved
     context: SimContext
     stages: list[Stage]
-    metrics: dict[int, Measurement]   # por indice de canal
-    violations: list[Violation] = field(default_factory=list)   # avisos da validacao
-    # simbolos equalizados (n_pol, n_medidos) dos canais coerentes com rx.dsp, por indice de canal
+    metrics: dict[int, Measurement]   # por índice de canal
+    violations: list[Violation] = field(default_factory=list)   # avisos da validação
+    # simbolos equalizados por índice de canal
     symbols: dict[int, np.ndarray] = field(default_factory=dict)
 
     @property
@@ -79,22 +70,24 @@ class Result:
         raise KeyError(f"estagio {stage_id!r} nao existe; estagios: {self.ids}")
 
     def output(self, stage_id: str):
-        """Sinal na saida do estagio."""
+        """Sinal na saída do estagio."""
         return self.stage(stage_id).output
 
     def input(self, stage_id: str):
-        """Sinal na entrada do estagio (saida do estagio que o alimenta; None na fonte de bits).
-        No mux, a entrada do primeiro canal."""
+        """
+        Sinal na entrada do estagio (saida do estagio que o alimenta).
+        No mux, a entrada do primeiro canal.
+        """
         st = self.stage(stage_id)
         return self.stage(st.inputs[0]).output if st.inputs else None
 
     def path(self, channel: int = 0) -> list[Stage]:
-        """Estagios no caminho de um canal: o transmissor dele, o mux, o enlace e o receptor dele."""
+        """Estágios no caminho de um canal (tx e rx próprios, enlace compartilhado)"""
         return [s for s in self.stages
                 if s.id.startswith(f"ch{channel}.") or not s.id.startswith("ch")]
 
     def received_power(self, channel: int = 0) -> float:
-        """Potencia optica media na entrada do receptor (fotodetector ou hibrida) [W]."""
+        """Potencia óptica media na entrada do receptor"""
         kind = next(c.kind for c in self.system.channels if c.index == channel)
         return self.input(f"ch{channel}.{RX_STAGE[kind]}").power
 
@@ -128,7 +121,7 @@ class Result:
         return "\n".join(lines)
 
     def to_dict(self) -> dict:
-        """Metricas, estagios e tempos, para gravar em JSON."""
+        """Métricas, estagios e tempos, gravadas no formato JSON."""
         return {
             "metrics": {str(ch): {**dataclasses.asdict(m),
                                   "received_power_dbm": w_to_dbm(self.received_power(ch))}
@@ -141,8 +134,7 @@ class Result:
         }
 
 def _measure(system: SystemConfig, resolved: Resolved, stages: list[Stage]):
-    """(metricas por canal, simbolos equalizados por canal). Os simbolos so existem nos canais
-    coerentes com rx.dsp."""
+    """Métricas e símbolos equalizados por canal."""
     by_id = {s.id: s.output for s in stages}
     out, symbols = {}, {}
     for c, rc in zip(system.channels, resolved.channels):
@@ -176,11 +168,7 @@ def _measure(system: SystemConfig, resolved: Resolved, stages: list[Stage]):
 
 def run(system: SystemConfig, simulation: SimulationConfig,
         previous: Result | None = None) -> Result:
-    """Roda o sistema. Erros de validacao interrompem antes de alocar; avisos vao no resultado.
-
-    `previous`: resultado de uma execucao anterior. Um estagio e reaproveitado se o contexto e o
-    mesmo, e se ele tem o mesmo id, o mesmo bloco, as mesmas entradas e nenhuma entrada recalculada.
-    """
+    """Roda o sistema."""
     violations = validate(system, simulation)
     if any(v.severity is Severity.ERROR for v in violations):
         raise ValidationFailed(violations)
@@ -218,7 +206,6 @@ def run_file(path: str, previous: Result | None = None) -> Result:
     system, simulation = load(path)
     return run(system, simulation, previous)
 
-# --------------------------------------------------------------------------- varredura ---------
 _TOKEN = re.compile(r"^(\w+)(?:\[(\d+)\])?$")
 
 def _replace_path(obj, tokens: list[str], value):
@@ -240,11 +227,9 @@ def _replace_path(obj, tokens: list[str], value):
     return dataclasses.replace(obj, **{name: new})
 
 def with_value(system: SystemConfig, simulation: SimulationConfig, parameter: str, value):
-    """(system, simulation) com o campo `parameter` trocado por `value`.
-
+    """
     Caminhos relativos ao sistema ("link.spans[0].fiber.length", "channels[0].launch_power") ou,
-    com o prefixo "simulation.", a simulacao ("simulation.root_seed"). As regras da configuracao
-    (__post_init__) voltam a valer para o valor novo.
+    com o prefixo "simulation.", a simulacao ("simulation.root_seed").
     """
     tokens = parameter.split(".")
     if tokens[0] == "simulation":
@@ -276,11 +261,7 @@ class Sweep:
 def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, values,
           keep_results: bool = False,
           on_point: Callable[[int, float, Result], None] | None = None) -> Sweep:
-    """Roda o sistema para cada valor de `parameter`, reaproveitando os estagios que nao mudam.
-
-    Os ruidos e os bits sao os mesmos em todos os pontos (mesmas sementes): a varredura compara
-    pontos com a mesma realizacao, nao faz media de Monte Carlo.
-    """
+    """Roda o sistema para cada valor de `parameter`."""
     values = np.asarray(values, dtype=float)
     metrics, powers, results = [], [], []
     previous = None

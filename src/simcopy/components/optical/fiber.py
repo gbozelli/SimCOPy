@@ -1,8 +1,7 @@
-"""Fibra como bloco, no molde dos lasers (docs/proposta_bloco_fibra.md; docs/mapa_arquitetura.md, 4.5).
-
-A configuracao e a frequencia central vem no construtor, como em CWLaser(laser, frequency); o
-bloco calcula os proprios derivados com a mesma funcao do resolve do sistema (resolve_fiber), e
-por isso o validador e o bloco veem o mesmo beta2 e o mesmo gamma.
+"""
+Fibra.
+A configuração e a frequência central vem no construtor.
+O bloco calcula variáveis derivadas com 'resolve_fiber'.
 """
 from __future__ import annotations
 import warnings
@@ -15,14 +14,11 @@ from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
 from ...kernels.ssfm import FiberKernelParams, propagate
 
-# Com PMD, a fibra e dividida em pelo menos este numero de passos (duvida 34, resposta de
-# 2026-11-16). Cada passo aplica um atraso de modulo fixo com orientacao sorteada: com poucos
-# passos o atraso total nao tem a distribuicao maxwelliana (notebook 01, secao 4.1).
+# Com PMD, a fibra é dividida, no mínimo, por esse numero de passos
 PMD_MIN_STEPS = 10
 
 def fiber_kernel_params(cfg: FiberConfig, r: ResolvedFiber) -> FiberKernelParams:
-    """Numeros que o kernel recebe: entradas da configuracao + grandezas do resolve. E o unico
-    lugar em que a PMD da configuracao passa para o kernel."""
+    """Números que o kernel recebe: entradas da configuracao + grandezas do resolve."""
     b = cfg.birefringence
     return FiberKernelParams(
         length=cfg.length, beta2=r.beta2, gamma=r.gamma, alpha_np=r.alpha_np,
@@ -31,14 +27,7 @@ def fiber_kernel_params(cfg: FiberConfig, r: ResolvedFiber) -> FiberKernelParams
 
 @dataclass(frozen=True)
 class Fiber:
-    """Propagacao pelo SSFM (kernels/ssfm.py). A saida tem a mesma grade, geometria, canal e f0.
-
-    Sorteio da PMD de ctx.rng_for(id, "pmd"), so com campo (2, N) e coeficiente > 0 (com rng e
-    coeficiente zero o kernel embaralharia a polarizacao: proposta da fibra, ponto 2). Um campo
-    (1, N) passa sem PMD, com um aviso (duvida 33): nas montagens isso nao acontece, porque os
-    lasers ja emitem (2, N). Com PMD o passo e limitado a 1/PMD_MIN_STEPS da fibra (duvida 34).
-    O tempo e o do referencial que anda com o pulso: a saida nao e atrasada por L/v_g.
-    """
+    """Configuração para propagação pelo SSFM."""
     fiber: FiberConfig
     frequency: float                  # frequencia central da banda [Hz] (beta2, gamma)
     id: str = "fiber"
@@ -51,7 +40,11 @@ class Fiber:
         return fiber_kernel_params(self.fiber, resolve_fiber(self.fiber, self.frequency))
 
     def _pmd(self, x: Waveform, ctx: SimContext):
-        """(gerador da PMD ou None, passo maximo)."""
+        """
+        Gerador aleatório da PMD.
+        Com PMD: um gerador de números aleatórios e o passo máximo do SSFM.
+        Sem PMD: None e o passo máximo do SSFM.
+        """
         p = self.params
         if p.pmd_coefficient > 0 and x.n_pol == 1:
             warnings.warn(f"{self.id}: PMD ligada, mas o campo tem uma polarizacao so, (1, N), e "
@@ -68,8 +61,10 @@ class Fiber:
                                         max_step=max_step, max_phase_deg=self.max_phase_deg))
 
     def along(self, x: Waveform, ctx: SimContext, positions) -> list[Waveform]:
-        """O sinal em cada distancia de `positions` [m], numa propagacao so (duvida 32). Serve
-        para ver a evolucao ao longo de z sem propagar de novo a cada posicao."""
+        """
+        O sinal em cada ponto de positions [m] numa única propagação.
+        Serve para ver a evolução ao longo do sinal sem propagar de novo a cada posição.
+        """
         x.require(Domain.OPTICAL, self.id)
         rng, max_step = self._pmd(x, ctx)
         _, fields = propagate(x.samples, x.grid.omega, self.params, rng, max_step=max_step,

@@ -142,7 +142,7 @@ def channel_seeds_are_distinct(system, simulation, res):
 
 def coherent_needs_carrier_recovery(system, simulation, res):
     """
-    O receptor coerente não tem recuperacao de portadora (docs/sistema_coerente.md,
+    O receptor coerente não tem recuperacao de portadora (memory/docs/sistema_coerente.md,
     secao 6): a medida so tira uma rotacao constante da constelacao. Com oscilador local livre
     (ruido de fase proprio) ou com desvio de frequencia, a constelacao gira e a BER medida nao
     representa o enlace. Aviso, nao erro: o sinal continua valido para ver o batimento.

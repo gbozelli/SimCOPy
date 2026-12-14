@@ -1,17 +1,5 @@
-"""Montagem do sistema IMDD a partir da configuracao (docs/sistema_imdd.md, secao 4).
+"""Montagem do sistema IMDD."""
 
-A montagem devolve uma lista de (id, bloco, entradas), na ordem de execucao. `entradas` sao os ids
-dos estagios cujas saidas o bloco recebe: nenhuma na fonte de bits, uma na maioria, uma por canal no
-mux. Com um canal: transmissor -> enlace -> receptor. Com N canais: N transmissores -> mux ->
-enlace (campo agregado) -> N receptores, cada um comecando pelo demux do seu canal.
-
-As condicionais da cascata (modulacao direta ou externa, potencia de lancamento, amplificadores,
-WDM) sao escolhas da montagem, nunca `if` dentro de um bloco (arquitetura, secao 6.2). Os ids sao a
-chave das sementes dos blocos novos e o rotulo de cada estagio no resultado.
-
-Ainda nao entram, e a montagem recusa com ConfigError: compensacao de linha e o canal coerente
-(que tem a sua montagem em pipelines/coherent.py).
-"""
 from __future__ import annotations
 from dataclasses import replace
 from ..components.optical.amplifier import Amplifier
@@ -19,8 +7,8 @@ from ..components.optical.fiber import Fiber
 from ..components.optical.power import PowerControl
 from ..components.optical.wdm import Demultiplexer, Multiplexer
 from ..components.rx.photodiode import Photodiode
-from ..components.tx.bits import BitSource
-from ..components.tx.driver import NRZDriver
+from ..components.tx.bits_source import BitSource
+from ..components.tx.imdd_driver import NRZDriver
 from ..components.tx.laser import DirectModulatedLaser
 from ..components.tx.modulator import ExternalModulator
 from ..config.resolve import Resolved, ResolvedChannel
@@ -42,11 +30,6 @@ def check_supported(system: SystemConfig) -> None:
         if system.n_channels > 1 and c.rx.optical_filter is None:
             raise ConfigError(f"Canal {c.index}: com {system.n_channels} canais o receptor precisa "
                               f"do filtro do demux (rx.optical_filter: bandwidth, filter_type).")
-    for k, span in enumerate(system.link.spans):
-        if span.line_compensation:
-            raise ConfigError(f"link.spans[{k}].line_compensation = true: compensacao de linha "
-                              f"ainda nao implementada (duvida 52). A fibra compensadora entra "
-                              f"como mais um elemento de link.spans.")
 
 def channel_frequency(system: SystemConfig, rc: ResolvedChannel) -> float:
     """Frequencia absoluta do canal: centro da banda + desvio do canal."""

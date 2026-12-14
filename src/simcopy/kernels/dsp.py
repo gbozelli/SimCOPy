@@ -1,46 +1,18 @@
-"""Processamento digital do receptor coerente (docs/sistema_coerente.md, secao 11).
-
-Decisoes registradas no pacote (docs/decisoes.md do pacote): o receptor conhece o comprimento e a
-dispersao verdadeiros do enlace (D-7), e nesta fase usa os simbolos transmitidos conhecidos
-("data-aided"), deixando o DSP cego do VPI (MMA, Stokes, busca cega de fase) como marco proprio.
-Com os simbolos conhecidos a medida ve a fisica do enlace, sem a convergencia de um algoritmo
-adaptativo no meio.
-
-Duas partes:
-- sem os simbolos: compensacao de dispersao (Agrawal, secao 8.7.3: no receptor coerente a
-  dispersao e desfeita no dominio eletrico, porque a corrente guarda a fase do campo) e, opcional,
-  a estimativa do desvio de frequencia pela quarta potencia;
-- com os simbolos: instante dos simbolos e desvio de frequencia, matriz de polarizacao, fase da
-  portadora e equalizador de minimos quadrados.
-
-Nada aqui corrige o desbalanco de quadratura do transmissor: o equalizador e linear nos complexos,
-como o do VPI, e a imagem conj(a) fica como ruido.
-"""
+"""Processamento digital do receptor coerente: com os símbolos conhecidos e cego."""
 from __future__ import annotations
 import numpy as np
 
 def dispersion_compensation_response(freq, beta2_length: float, frequency_shift: float = 0.0,
                                      beta3_length: float = 0.0):
-    """H(f) que desfaz a dispersao acumulada `beta2_length` = soma de beta2*L [s^2] das fibras.
-
-    A fibra multiplica o espectro do campo por exp[+(i/2)*beta2*(2*pi*f_g)^2*L] (kernels/ssfm.py),
-    com f_g a frequencia do eixo da FFT da grade optica. O receptor mistura o sinal com o
-    oscilador local, cujo envelope e exp(-i*2*pi*F*t): a componente que estava em f_g aparece em
-    f = f_g + F. `frequency_shift` e esse F [Hz] (desvio do canal mais o desvio do oscilador
-    local). Com F, a compensacao tira tambem o atraso de grupo do canal em relacao ao centro da
-    banda.
+    """H(f) que desfaz a dispersão acumulada `beta2_length` [s²] e `beta3_length` [s³].
+    `frequency_shift`: desvio [Hz] do canal e do oscilador local, que desloca o espectro na mistura.
     """
     omega = 2.0 * np.pi * (np.asarray(freq, dtype=float) - frequency_shift)
-    # com inclinacao da dispersao, a fibra aplica tambem -(i/6)*beta3*w^3*L (kernels/ssfm.py)
     return np.exp(-0.5j * beta2_length * omega ** 2 + (1j / 6.0) * beta3_length * omega ** 3)
 
 def estimate_frequency_offset(signal, sampling_rate: float, max_offset: float) -> float:
-    """Desvio de frequencia [Hz] de um sinal QAM (n_pol, N), pela raia da quarta potencia.
-
-    Para constelacoes com simetria de 90 graus, E[a^4] != 0: o sinal elevado a quarta tem uma raia
-    em 4 vezes o desvio. O pico do espectro de x^4 (somado nas polarizacoes) e procurado em
-    |f| <= 4*max_offset e refinado por uma parabola nos tres pontos em torno do pico. O sinal do
-    resultado segue o eixo da FFT: o sinal gira como exp(+i*2*pi*desvio*t).
+    """Desvio de frequência [Hz] de um sinal (n_pol, N) pela raia da quarta potência, procurada em
+    |f| <= 4·max_offset e refinada por parábola. Positivo: o sinal gira como exp(+i·2π·desvio·t).
     """
     x = np.atleast_2d(np.asarray(signal, dtype=complex))
     n = x.shape[1]
@@ -58,21 +30,9 @@ def estimate_frequency_offset(signal, sampling_rate: float, max_offset: float) -
 
 def timing_and_frequency(signal, symbols, samples_per_symbol: int, first_symbol: int = 0,
                          last_symbol: int | None = None) -> tuple[int, float]:
-    """(atraso d [amostras], rotacao de fase por simbolo [rad]) entre o sinal (n_pol, N) e os
-    simbolos transmitidos (n_pol, n_sym), pelo produto diferencial.
-
-    O produto de cada amostra pelo conjugado da amostra um simbolo antes, somado nas polarizacoes,
-        D(t) = sum_p x_p(t)*conj(x_p(t - T)),
-    nao depende da matriz de polarizacao (para uma matriz unitaria, x^H(t - T) x(t) = a^H a), tira
-    a fase da portadora e transforma um desvio de frequencia df numa rotacao constante
-    exp(i*2*pi*df*T). A correlacao circular de D com o trem dos produtos transmitidos
-    sum_q a_q[k]*conj(a_q[k-1]) tem o pico no instante dos simbolos, e a fase do pico e a rotacao
-    por simbolo. Vale para |df| < Rs/2, e a correlacao e coerente na janela inteira, com qualquer
-    ruido de fase dos lasers.
-
-    A raia da quarta potencia (`estimate_frequency_offset`) nao serve de base para o 16QAM: ela e
-    fraca e o ruido de fase a alarga (medido em 2026-11-15: de 7 a 84 vezes a mediana do espectro,
-    conforme a semente, e errada com 2^13 simbolos).
+    """(atraso [amostras], rotação de fase por símbolo [rad]) entre o sinal (n_pol, N) e os
+    símbolos (n_pol, n_sym), pelo produto diferencial. Não depende da polarização nem da fase da
+    portadora; vale para |Δf| < Rs/2.
     """
     x = np.atleast_2d(np.asarray(signal, dtype=complex))
     a = np.atleast_2d(np.asarray(symbols, dtype=complex))
@@ -99,18 +59,8 @@ def _least_squares_matrix(received: np.ndarray, sent: np.ndarray) -> np.ndarray:
     return (received @ sent.conj().T) @ np.linalg.inv(sent @ sent.conj().T)
 
 def carrier_and_polarization(received, sent, block_length: int, phase_window: int):
-    """Fase da portadora phi[k] e matriz de polarizacao H, com os simbolos conhecidos.
-
-    Modelo: received[:, k] = exp(i*phi[k]) * H @ sent[:, k] + ruido, com H constante na janela (a
-    polarizacao da fibra nao muda durante a simulacao) e phi comum as duas polarizacoes (o mesmo
-    laser e o mesmo oscilador local).
-
-    1. Em blocos de `block_length` simbolos, H_b de minimos quadrados. A fase de cada bloco e o
-       angulo entre H_b e uma referencia acumulada. Interpolada entre os centros dos blocos.
-    2. Com essa fase tirada, um H so, de minimos quadrados na janela inteira.
-    3. Fase fina, simbolo a simbolo: angulo da media movel, em `phase_window` simbolos, de
-       sum_pol y*conj(a), com y = H^-1 @ received ja sem a fase dos blocos.
-    Devolve (phi (n,), H (n_pol, n_pol)).
+    """Fase da portadora φ (n,) e matriz de polarização H (n_pol, n_pol), com os símbolos
+    conhecidos: received = exp(iφ)·H @ sent + ruído.
     """
     r = np.atleast_2d(np.asarray(received, dtype=complex))
     a = np.atleast_2d(np.asarray(sent, dtype=complex))
@@ -138,13 +88,9 @@ def carrier_and_polarization(received, sent, block_length: int, phase_window: in
     return phi, h
 
 def least_squares_equalizer(samples, sent, taps: int):
-    """Equalizador linear de minimos quadrados, com `taps` coeficientes espacados de meio simbolo.
-
-    samples: (n_pol, 2*n) amostras a 2 por simbolo, com a amostra 2*k no instante de decisao do
-    simbolo k. sent: (n_pol, n). Cada polarizacao de saida usa as `taps` amostras em torno do
-    instante de decisao, das duas polarizacoes de entrada (n_pol*taps coeficientes complexos,
-    resolvidos pelas equacoes normais). As bordas sao tratadas como periodicas.
-    Devolve os simbolos equalizados (n_pol, n).
+    """Equalizador linear de mínimos quadrados com `taps` coeficientes espaçados de meio símbolo.
+    samples (n_pol, 2n), com a amostra 2k no instante do símbolo k; sent (n_pol, n). Bordas
+    periódicas.
     """
     u = np.atleast_2d(np.asarray(samples, dtype=complex))
     a = np.atleast_2d(np.asarray(sent, dtype=complex))
@@ -160,14 +106,8 @@ def least_squares_equalizer(samples, sent, taps: int):
 
 def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *, taps: int = 7,
                         phase_window: int = 21, block_length: int = 64):
-    """Simbolos equalizados (n_pol, n_medidos) de um sinal (n_pol, N) ja com a dispersao, o desvio
-    de frequencia e o filtro casado tratados. Devolve (simbolos, atraso [amostras]).
-
-    Cadeia: instante dos simbolos e desvio de frequencia (`timing_and_frequency`), fase e
-    polarizacao (`carrier_and_polarization`),
-    equalizador (`least_squares_equalizer`), de novo a fase fina, agora com os simbolos equalizados,
-    e por fim o ganho complexo de cada polarizacao (tira o vies do equalizador de minimos
-    quadrados). Os `guard` simbolos de cada borda da janela ficam fora.
+    """Símbolos equalizados (n_pol, n_medidos) e atraso [amostras], com os símbolos conhecidos. Os
+    `guard` símbolos de cada borda ficam fora.
     """
     x = np.atleast_2d(np.asarray(signal, dtype=complex))
     a_all = np.atleast_2d(np.asarray(symbols, dtype=complex))
@@ -192,29 +132,11 @@ def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *,
     gains = np.sum(y * np.conj(a), axis=1) / np.sum(np.abs(a) ** 2, axis=1)
     return y / gains[:, None], delay
 
-# --------------------------------------------------------------------------- DSP cego ----------
-# Nada daqui para baixo usa os simbolos transmitidos (docs/sistema_coerente.md, secao 12).
-#
-# Fontes. Agrawal, secao 8.7.3: a matriz de Jones inversa do enlace pode ser construida "a partir
-# do proprio sinal recebido, usando um algoritmo conhecido como algoritmo de modulo constante". O
-# VPI (documento de parametros, secao 8) usa, nesta ordem: compensacao de dispersao, MIMO
-# adaptativo (AlgTDE = MMA, NTaps = 7, 2 amostras por simbolo), separacao de polarizacao no espaco
-# de Stokes, relogio, desvio de frequencia e busca cega de fase (NbTestAngles = 64). O professor
-# (draft.py, `QAM_receiver`) faz a busca cega de fase em blocos de 16 simbolos com 21 angulos.
-# Os algoritmos em si nao estao no Agrawal nem no documento do VPI. Referencias usuais:
-#   modulo constante: D. Godard, IEEE Trans. Commun. 28, 1867 (1980);
-#   dirigido por raio para 16QAM: I. Fatadin, D. Ives, S. Savory, J. Lightw. Technol. 27, 3042 (2009);
-#   espaco de Stokes: B. Szafraniec, B. Nebendahl, T. Marshall, Opt. Express 18, 17928 (2010);
-#   busca cega de fase: T. Pfau, S. Hoffmann, R. Noe, J. Lightw. Technol. 27, 989 (2009).
+# ------------------------------------------------ DSP cego: sem os simbolos transmitidos ------
 
 def stokes_polarization_demux(samples) -> np.ndarray:
-    """Separa as duas polarizacoes de um sinal (2, N) pelo espaco de Stokes, sem os simbolos.
-
-    Num sinal com multiplexacao em polarizacao, os vetores de Stokes das amostras ficam espalhados
-    em torno de um plano que passa pela origem, e a normal desse plano aponta para os dois estados
-    de polarizacao transmitidos. A normal e o autovetor de menor autovalor da matriz de covariancia
-    dos vetores de Stokes. A matriz de Jones aplicada leva esse estado para a polarizacao X do
-    receptor. Nao corrige a fase entre X e Y nem a PMD: isso fica com o equalizador.
+    """Separa as duas polarizações de um sinal (2, N) pelo espaço de Stokes, sem os símbolos. Não
+    corrige a fase entre X e Y nem a PMD.
     """
     x = np.asarray(samples, dtype=complex)
     if x.shape[0] != 2:
@@ -232,9 +154,9 @@ def stokes_polarization_demux(samples) -> np.ndarray:
     return jones @ x
 
 def modulus_radii(points) -> tuple[float, np.ndarray]:
-    """(R2 do modulo constante, raios ao quadrado distintos) de uma constelacao de potencia media
-    unitaria. R2 = E|a|^4/E|a|^2 (Godard). Para o 16QAM os raios ao quadrado sao 0,2, 1,0 e 1,8,
-    os 2, 10 e 18 de `RadiiSq` do VPI divididos pela potencia media 10."""
+    """(R2 do módulo constante, raios ao quadrado distintos) da constelação normalizada para
+    potência unitária.
+    """
     c = np.asarray(points, dtype=complex)
     c = c / np.sqrt(np.mean(np.abs(c) ** 2))
     p = np.abs(c) ** 2
@@ -248,8 +170,9 @@ def _regressors(samples: np.ndarray, taps: int) -> np.ndarray:
     return np.concatenate([row[idx] for row in samples], axis=1)
 
 def _adapt(u: np.ndarray, w: np.ndarray, step: float, radii2: np.ndarray, passes: int) -> np.ndarray:
-    """Gradiente estocastico, simbolo a simbolo: w <- w + step*y*(R2 - |y|^2)*conj(u), com R2 o
-    raio ao quadrado de `radii2` mais proximo de |y|^2 (um raio so: modulo constante)."""
+    """Gradiente estocástico símbolo a símbolo, w <- w + step·y·(R2 − |y|²)·conj(u), com R2 o raio
+    de `radii2` mais próximo de |y|².
+    """
     single = radii2.size == 1
     for _ in range(passes):
         for k in range(u.shape[0]):
@@ -262,25 +185,9 @@ def _adapt(u: np.ndarray, w: np.ndarray, step: float, radii2: np.ndarray, passes
 
 def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_passes: int = 4,
                        rde_passes: int = 0) -> np.ndarray:
-    """Equalizador adaptativo cego, n_pol x n_pol, com `taps` coeficientes a 2 amostras por simbolo.
-
-    samples: (n_pol, 2*n), a 2 amostras por simbolo, em qualquer fase de amostragem (o equalizador
-    fracionario absorve o atraso). points: a constelacao. Devolve (n_pol, n) simbolos com potencia
-    media unitaria, ainda com a fase da portadora e o desvio de frequencia, que o criterio do
-    modulo nao enxerga.
-
-    1. Cada polarizacao e normalizada para potencia unitaria. Os coeficientes comecam com 1 no
-       centro (como `hxx` e `hyy` do VPI).
-    2. `cma_passes` passagens pelo bloco com o modulo constante. Se as duas saidas convergirem para
-       a mesma polarizacao (matriz dos coeficientes quase singular), a saida Y e refeita ortogonal
-       a X e o modulo constante roda de novo.
-    3. `rde_passes` passagens com o criterio dirigido por raio (o `MMA` com `RadiiSq` do VPI), que
-       so muda algo em constelacoes com mais de um raio. Opcional: com pouca SNR os raios sao
-       decididos errado, e quem refina os coeficientes e o ajuste por decisao de
-       `blind_receiver`.
-    4. Os coeficientes finais sao aplicados ao bloco inteiro: o canal e fixo na janela.
-    `step` vale para sinais de potencia unitaria. O 5e-4 do VPI nao e comparavel: a normalizacao
-    de la nao esta no documento.
+    """Equalizador adaptativo cego n_pol × n_pol, com `taps` coeficientes a 2 amostras por símbolo:
+    módulo constante (`cma_passes`) e dirigido por raio (`rde_passes`). Devolve (n_pol, n)
+    símbolos de potência unitária, ainda com a fase da portadora.
     """
     x = np.atleast_2d(np.asarray(samples, dtype=complex))
     n_pol = x.shape[0]
@@ -308,15 +215,9 @@ def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_p
     return y / np.sqrt(np.mean(np.abs(y) ** 2, axis=1, keepdims=True))
 
 def blind_phase_search(symbols, modulation: str, test_angles: int = 64, window: int = 21) -> np.ndarray:
-    """Fase da portadora phi[k] de uma sequencia de simbolos (n,), pela busca cega de fase. Com
-    varias linhas (n_pol, n), uma fase so para todas: as distancias das linhas sao somadas.
-
-    Para cada um dos `test_angles` angulos entre 0 e 2*pi/S (S = simetria de rotacao da
-    constelacao), gira os simbolos, decide pelo ponto mais proximo e soma a distancia ao quadrado
-    numa janela de `window` simbolos. Em cada simbolo vale o angulo de menor soma. A fase sai
-    desdobrada com passo 2*pi/S, e por isso tem uma ambiguidade constante de um multiplo de
-    2*pi/S, que so os dados transmitidos (ou um codigo diferencial) resolvem.
-    Os simbolos devem estar na escala da constelacao de kernels/mapping.py.
+    """Fase da portadora φ pela busca cega de fase, com `test_angles` ângulos em [0, 2π/S) e janela
+    de `window` símbolos. Com (n_pol, n), uma fase só para todas as linhas. Fica a ambiguidade de
+    um múltiplo de 2π/S.
     """
     from .mapping import ROTATIONAL_SYMMETRY, nearest_points
     y = np.atleast_2d(np.asarray(symbols, dtype=complex))
@@ -332,8 +233,7 @@ def blind_phase_search(symbols, modulation: str, test_angles: int = 64, window: 
     return np.unwrap(phase, period=sector)
 
 def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
-    """Leva uma sequencia de simbolos (n,) para a escala da constelacao sem os dados: divide pelo
-    ganho de minimos quadrados contra as proprias decisoes, `iterations` vezes."""
+    """Leva símbolos (n,) para a escala da constelação, pelo ganho contra as próprias decisões."""
     from .mapping import nearest_points
     z = np.asarray(symbols, dtype=complex)
     for _ in range(iterations):
@@ -342,19 +242,9 @@ def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
     return z
 
 def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: int = 21):
-    """Tira o desvio de frequencia e a fase da portadora de simbolos (n_pol, n), sem os dados.
-
-    O desvio sai da raia da quarta potencia dos simbolos ja equalizados, somada nas polarizacoes
-    (`estimate_frequency_offset`, valida ate 1/8 da taxa de simbolos). Depois a busca cega de fase.
-
-    Com duas polarizacoes a busca e conjunta, como no VPI (`CombinedPol = Yes`): a fase dos lasers
-    e a mesma nas duas, entao uma busca por polarizacao da a diferenca constante entre elas (a
-    menos de 2*pi/S, o que basta), e uma segunda busca usa as duas juntas, com o dobro de
-    amostras por janela. Medido em 2026-11-15 (16QAM, 12,9 dB de SNR, janela de 81 simbolos): a
-    busca por polarizacao saltou 15 vezes numa polarizacao e nenhuma na outra.
-
-    Devolve (simbolos na escala da constelacao, fase total tirada de cada simbolo (n_pol, n)
-    [rad], desvio de frequencia [ciclos por simbolo]).
+    """Tira o desvio de frequência (quarta potência, até 1/8 da taxa de símbolos) e a fase da
+    portadora (busca cega, conjunta nas duas polarizações) de símbolos (n_pol, n). Devolve
+    (símbolos, fase tirada (n_pol, n) [rad], desvio [ciclos por símbolo]).
     """
     from .mapping import ROTATIONAL_SYMMETRY, constellation
     y = np.atleast_2d(np.asarray(symbols, dtype=complex))
@@ -376,22 +266,9 @@ def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: in
 def blind_receiver(samples, modulation: str, *, taps: int = 7, step: float = 1e-3,
                    cma_passes: int = 4, rde_passes: int = 0, dd_iterations: int = 4,
                    test_angles: int = 64, window: int = 21, stokes: bool = True):
-    """Simbolos (n_pol, n) de um sinal a 2 amostras por simbolo (n_pol, 2*n), sem os dados
-    transmitidos. Devolve (simbolos, desvio de frequencia [ciclos por simbolo]).
-
-    1. Com duas polarizacoes, separacao pelo espaco de Stokes (`stokes_polarization_demux`).
-    2. Equalizador adaptativo: modulo constante e depois dirigido por raio (`adaptive_equalizer`).
-    3. Desvio de frequencia e busca cega de fase (`carrier_recovery`).
-    4. `dd_iterations` vezes, ajuste dirigido por decisao: os coeficientes do equalizador sao
-       refeitos por minimos quadrados no bloco, tendo como alvo as proprias decisoes levadas de
-       volta a fase recebida, e a portadora e recuperada de novo. E o equivalente em bloco do LMS
-       dirigido por decisao (o VPI lista `Mode = Decision-Directed`). Sem este passo o criterio do
-       modulo fica 0,7 dB abaixo da solucao de minimo erro (medido em 2026-11-15, 16QAM a 16 dB).
-       Com 13 dB de SNR foram precisos 4 ajustes para as duas polarizacoes convergirem.
-
-    O que fica sem resolver, porque so os dados transmitidos resolvem: qual saida e qual
-    polarizacao, o atraso em simbolos e um giro de multiplo de 2*pi/S. Abaixo de uma SNR a busca
-    cega de fase salta de um giro para outro no meio do bloco: a janela maior reduz os saltos.
+    """Símbolos (n_pol, n) de um sinal a 2 amostras por símbolo, sem os dados: Stokes, equalizador
+    adaptativo, recuperação de portadora e `dd_iterations` ajustes dirigidos por decisão. Devolve
+    (símbolos, desvio [ciclos por símbolo]).
     """
     from .mapping import constellation, nearest_points
     x = np.atleast_2d(np.asarray(samples, dtype=complex))

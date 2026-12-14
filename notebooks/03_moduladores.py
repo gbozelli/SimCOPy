@@ -1,7 +1,7 @@
 # %% [markdown]
 # # 03 — Moduladores: Mach-Zehnder e modulador em quadratura
 #
-# Este notebook segue a aula (`docs/04-class/context.md`) e o guia `docs/moduladores.md`.
+# Este notebook segue a aula (`docs/04-class/context.md`) e o guia `memory/docs/moduladores.md`.
 # A aula diz que os moduladores "podem ser descritos por monocromático, pois se usam ondas
 # contínuas": a entrada óptica é o laser CW do notebook 02 (modelo B, `CWLaser`), e o sinal
 # vem de um modulador externo.
@@ -18,7 +18,7 @@
 # `DPQAM_transmitter`). O texto separa **fato** (com a fonte) de **dedução**.
 #
 # **Ainda não há blocos de modulador** (`ExternalModulator`, `IQModulator`): a configuração
-# depende das dúvidas que faltam (`docs/duvidas_abertas.md`). Aqui só o kernel.
+# depende das dúvidas que faltam (`memory/docs/duvidas_abertas.md`). Aqui só o kernel.
 
 # %% [markdown]
 # ## 0. Equações
@@ -423,7 +423,7 @@ print(f"θ = −π/2 (VPI): símbolo (+3, +3) em {qam16(cheio, -np.pi/2)[np.argm
 #
 # ## Próximos passos (guia, seções 6 e 7)
 #
-# - Responder às dúvidas que faltam (`docs/duvidas_abertas.md`).
+# - Responder às dúvidas que faltam (`memory/docs/duvidas_abertas.md`).
 # - Blocos `ExternalModulator` (IMDD) e `IQModulator` (coerente, SP e DP) em
 #   `components/tx/modulator.py`, com a configuração decidida (polarização, escala do sinal,
 #   extinção, S21, perdas, skew, desbalanço).

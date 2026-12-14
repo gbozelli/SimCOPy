@@ -32,7 +32,7 @@ line-length = 92
 root_package = "simcopy"
 [[tool.importlinter.contracts]]
 # analysis (contas para graficos) so depende de core; plotting fica no topo: nenhum bloco,
-# kernel ou pipeline importa matplotlib (CLAUDE.md, regra 6).
+# kernel ou pipeline importa matplotlib.
 name = "Camadas: core < analysis < config < validation < kernels < components < pipelines < plotting"
 type = "layers"
 layers = ["simcopy.plotting", "simcopy.pipelines", "simcopy.components", "simcopy.kernels",

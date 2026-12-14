@@ -2,7 +2,7 @@
 # # 06 — Multiplexador e demultiplexador WDM
 #
 # Este notebook segue a aula (`docs/04-class/context.md`, "MUX E DEMUX") e o guia
-# `docs/mux_demux.md`.
+# `memory/docs/mux_demux.md`.
 #
 # Regras usadas em todas as figuras (as mesmas dos notebooks anteriores):
 #

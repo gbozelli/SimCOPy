@@ -2,7 +2,7 @@
 # # 05 — Fotodetectores: detecção quadrática, banda, ruído e BER
 #
 # Este notebook segue a aula (`docs/04-class/context.md`, "Fotodetectores") e o guia
-# `docs/fotodetectores.md`.
+# `memory/docs/fotodetectores.md`.
 #
 # Regras usadas em todas as figuras (as mesmas dos notebooks anteriores):
 #

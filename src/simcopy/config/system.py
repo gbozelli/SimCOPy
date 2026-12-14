@@ -241,7 +241,6 @@ class AmplifierConfig:
 class SpanConfig:
     fiber: FiberConfig
     amplifier: AmplifierConfig | None = None
-    line_compensation: bool = False
 
 @dataclass(frozen=True)
 class LinkConfig:

@@ -1,15 +1,4 @@
-"""Decisao e fator Q de um sinal OOK (docs/sistema_imdd.md, secao 3).
-
-Agrawal, Sistemas de Comunicacao por Fibra Optica, Eq. 4.6.6-4.6.11: com ruido gaussiano, niveis
-I1, I0 e desvios s1, s0 nos bits 1 e 0,
-    I_D = (s0*I1 + s1*I0)/(s0 + s1),   Q = (I1 - I0)/(s1 + s0),   BER = (1/2)*erfc(Q/sqrt(2)).
-E a mesma conta do notebook 05 (secao 4), que a confere contra a BER contada.
-
-Por que Q e nao contagem (anotacao do notebook 07): a BER de interesse em IMDD (1e-9 a 1e-12)
-exigiria 1e10 bits ou mais; Q se estima com algumas centenas. Com interferencia entre simbolos
-(dispersao, chirp), as distribuicoes deixam de ser gaussianas e Q mede a abertura do olho: a BER
-pela Eq. 4.6.10 vira estimativa.
-"""
+"""Decisão e fator Q de sinais OOK e PAM."""
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
@@ -18,11 +7,11 @@ from scipy.special import erfc
 @dataclass(frozen=True)
 class QMeasurement:
     q: float
-    ber_q: float                  # (1/2)*erfc(Q/sqrt(2)), Eq. 4.6.10
+    ber_q: float                  # (1/2)*erfc(Q/sqrt(2))
     ber_counted: float            # erros / bits, com o limiar otimo
     errors: int
     n_bits: int                   # bits usados na medida (sem as guardas)
-    threshold: float              # I_D, Eq. 4.6.6
+    threshold: float              # I_D
     level_one: float              # I1
     level_zero: float             # I0
     sigma_one: float              # s1
@@ -32,35 +21,32 @@ class QMeasurement:
     last_symbol: int              # ultimo simbolo medido + 1
 
 def ber_from_q(q):
-    """BER = (1/2)*erfc(Q/sqrt(2)) (Agrawal, Eq. 4.6.10)."""
+    """BER = (1/2)·erfc(Q/√2)."""
     return 0.5 * erfc(np.asarray(q, dtype=float) / np.sqrt(2.0))
 
 def optimal_threshold(level_one, level_zero, sigma_one, sigma_zero):
-    """Limiar que minimiza a BER com ruido gaussiano (Agrawal, Eq. 4.6.6)."""
+    """Limiar que minimiza a BER com ruído gaussiano."""
     total = sigma_one + sigma_zero
     if total == 0.0:
         return 0.5 * (level_one + level_zero)
     return (sigma_zero * level_one + sigma_one * level_zero) / total
 
 def level_statistics(samples, bits):
-    """(I1, I0, s1, s0): media e desvio das amostras dos bits 1 e dos bits 0."""
+    """(I1, I0, s1, s0): média e desvio das amostras dos bits 1 e dos bits 0."""
     s = np.asarray(samples, dtype=float)
     b = np.asarray(bits).astype(bool)
     return s[b].mean(), s[~b].mean(), s[b].std(), s[~b].std()
 
 def q_factor(level_one, level_zero, sigma_one, sigma_zero):
-    """Q = (I1 - I0)/(s1 + s0) (Agrawal, Eq. 4.6.11); infinito sem ruido nem interferencia."""
+    """Q = (I1 − I0)/(s1 + s0); infinito sem ruído."""
     total = sigma_one + sigma_zero
     return np.inf if total == 0.0 else (level_one - level_zero) / total
 
 def measure_ook(signal, bits, samples_per_symbol: int, guard: int,
                 max_delay: int | None = None) -> QMeasurement:
-    """Fator Q de um sinal OOK amostrado uma vez por bit, no instante que maximiza Q.
-
-    O instante e procurado entre 0 e `max_delay` amostras depois do inicio de cada simbolo
-    (padrao: 2 simbolos), com os bits transmitidos conhecidos, como no notebook 05: cobre o atraso
-    de grupo dos filtros e a resposta do laser. Os `guard` simbolos de cada borda da janela ficam
-    fora da medida (config/resolve.py, `edge_guard_symbols`).
+    """Fator Q de um sinal OOK amostrado uma vez por bit, no instante que maximiza Q, procurado entre
+    0 e `max_delay` amostras do início do símbolo (padrão: 2 símbolos). Os `guard` símbolos de cada
+    borda ficam fora.
     """
     x = np.asarray(signal, dtype=float)
     b = np.asarray(bits).astype(bool)
@@ -94,8 +80,7 @@ def measure_ook(signal, bits, samples_per_symbol: int, guard: int,
 # ------------------------------------------------------------------- PAM de varios niveis ------
 @dataclass(frozen=True)
 class PAMMeasurement:
-    """Medida de um sinal PAM de M niveis (M = 4 no PAM4). `q` e o do pior olho, para servir aos
-    mesmos resumos e graficos do OOK; `eye_q` tem os M - 1."""
+    """Medida de um sinal PAM de M níveis: `q` é o do pior olho, e `eye_q` tem os M − 1."""
     q: float                      # menor fator Q entre os olhos
     ber_q: float                  # BER pelos fatores Q de todos os olhos (ver `measure_pam`)
     ber_counted: float            # erros / bits, com os limiares otimos
@@ -112,9 +97,7 @@ class PAMMeasurement:
     last_symbol: int
 
 def _pam_statistics(samples, index, n_levels: int):
-    """(niveis, desvios, limiares, Q de cada olho) das amostras `samples` com nivel transmitido
-    `index`. Cada olho, entre dois niveis vizinhos, e tratado como o olho do OOK: limiar otimo da
-    Eq. 4.6.6 e fator Q da Eq. 4.6.11 do Agrawal."""
+    """(níveis, desvios, limiares, Q de cada olho), com cada olho tratado como o do OOK."""
     levels = np.array([samples[index == i].mean() for i in range(n_levels)])
     sigmas = np.array([samples[index == i].std() for i in range(n_levels)])
     thresholds = np.array([optimal_threshold(levels[i + 1], levels[i], sigmas[i + 1], sigmas[i])
@@ -125,20 +108,9 @@ def _pam_statistics(samples, index, n_levels: int):
 
 def measure_pam(signal, bits, bits_per_symbol: int, samples_per_symbol: int,
                 guard: int) -> PAMMeasurement:
-    """Fatores Q, limiares e erros de um sinal PAM de 2^bits_per_symbol niveis (PAM4: 2 bits).
-
-    Os bits de cada simbolo escolhem o nivel pelo codigo de Gray de kernels/mapping.py (PAM4:
-    00, 01, 11, 10, do mais baixo ao mais alto), como no acionamento (kernels/electrical.py).
-
-    Instante de decisao: o atraso de maior correlacao entre o sinal e a sequencia de niveis,
-    procurado na janela inteira, e depois o instante, a ate um simbolo dele, que maximiza o Q do
-    pior olho. A procura na janela inteira cobre o atraso de um canal WDM fora do centro da banda.
-
-    BER pelos fatores Q, com ruido gaussiano em cada nivel e codigo de Gray (um erro para o nivel
-    vizinho troca um bit): cada olho i contribui com (1/2)*erfc(Q_i/sqrt(2)) para os erros dos
-    seus dois niveis, entao
-        SER = (1/M)*sum_i erfc(Q_i/sqrt(2)),   BER = SER/log2(M).
-    Com M = 2 volta a Eq. 4.6.10 do Agrawal. A generalizacao para M niveis nao esta no Agrawal.
+    """Fatores Q, limiares e erros de um sinal PAM de 2^bits_per_symbol níveis. O instante de decisão
+    sai da correlação com a sequência de níveis e é refinado, a até um símbolo, pelo Q do pior olho.
+    Os `guard` símbolos de cada borda ficam fora.
     """
     from .mapping import gray_to_index, index_to_gray
     x = np.asarray(signal, dtype=float)

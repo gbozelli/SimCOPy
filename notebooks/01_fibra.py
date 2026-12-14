@@ -1067,7 +1067,7 @@ fig.tight_layout()
 # **Leitura.** A energia segue $e^{-\alpha L}$ no arredondamento mesmo com todos os efeitos
 # ligados. O erro cai com inclinação próxima de 2, a ordem do split-step simétrico; uma
 # inclinação próxima de 1 indicaria o esquema assimétrico (mutação 6 do
-# `scripts/mutacoes.py`).
+# `memory/scripts/mutacoes.py`).
 #
 # Testes que garantem: `test_05_soliton.py` (ordem de convergência) e os testes de
 # conservação de energia.
