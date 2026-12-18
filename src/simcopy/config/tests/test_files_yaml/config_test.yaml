@@ -56,6 +56,7 @@ simulation:
   force_power_of_two: false
   ssfm_max_step: 1.0e3
   ssfm_max_phase_change_deg: 0.2
+  ssfm_local_error: 1.0e-5
   broadening_margin: 1.5
   shot_noise: false
   thermal_noise: false

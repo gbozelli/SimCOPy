@@ -282,6 +282,20 @@ com γ o coeficiente não linear. A fase cresce com a potência |A|², somando a
 
 O tamanho de cada passo é escolhido para que a fase não linear em um passo não passe de um limite (meio grau, por padrão) [8].
 
+### Método do erro local
+
+Com `local_error`, o passo deixa de sair da fase não linear e passa a sair do erro de cada passo [8]. De um ponto z, um passo grosso de 2h e dois passos finos de h chegam a z + 2h, e o erro relativo entre os dois caminhos é comparado com a tolerância δ_G:
+- maior que 2·δ_G: o trecho é descartado e refeito com h pela metade,
+- entre δ_G e 2·δ_G: o trecho é aceito, e o próximo h é dividido por 2^(1/3),
+- menor que δ_G/2: o trecho é aceito, e o próximo h é multiplicado por 2^(1/3),
+- entre δ_G/2 e δ_G: o trecho é aceito, e h fica igual.
+
+O campo aceito é (4/3)·u_f − (1/3)·u_g, que cancela o termo principal do erro (extrapolação de Richardson). Cada trecho de 2h custa três passos em vez de dois.
+
+Com PMD, o DGD do trecho é aplicado uma vez, no começo, igual nos dois caminhos, para não entrar na diferença entre eles, e a rotação só é sorteada depois de o trecho ser aceito.
+
+No ponto de referência do 400ZR (125 km, 2^14 símbolos), o método do erro local é mais lento que o critério da fase na precisão de hoje, e só fica mais rápido com precisão bem maior. Por isso o critério da fase continua sendo o padrão.
+
 ### Meios passos juntos
 
 O segundo meio passo linear de um passo e o primeiro do passo seguinte são aplicados juntos, numa ida só à frequência. Como os dois são multiplicações na frequência, aplicar um depois do outro é o mesmo que aplicar os dois de uma vez, e a conta é exata. A rotação da PMD, que fica entre os dois, também não depende da frequência e pode ser feita ali. O campo só volta inteiro ao tempo nas posições pedidas e no fim da fibra. Assim cada passo tem uma FFT e uma inversa, em vez de duas de cada, e as duas polarizações vão numa chamada só.

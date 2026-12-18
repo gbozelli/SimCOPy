@@ -338,3 +338,79 @@ def test_merged_half_steps_match_plain_split_step(n_pol, pmd, length, step, seed
     rng = (lambda: np.random.default_rng(seed)) if pmd else (lambda: None)
     out = propagate(a, omega, p, rng=rng(), max_step=step, min_step=step, max_phase_deg=1e9)
     assert out == pytest.approx(_plain_split_step(a, omega, p, step, rng()), abs=1e-12)
+
+def _soliton_error_local(z, tolerance):
+    out = propagate(A0_S, OMEGA_S, FiberKernelParams(z, B2, GAMMA, 0.0, manakov=False),
+                    max_step=z, local_error=tolerance)
+    i0, i1 = np.abs(A0_S[0])**2, np.abs(out[0])**2
+    return np.max(np.abs(i1 - i0)) / i0.max()
+
+@pytest.mark.parametrize("periods", [1, 2, 4])
+@pytest.mark.parametrize("tolerance", [1e-4, 1e-5])
+def test_local_error_soliton_keeps_shape(periods, tolerance):
+    assert _soliton_error_local(periods * Z0_S, tolerance) < 1e-3
+
+@pytest.mark.parametrize("periods", [1, 2])
+@pytest.mark.parametrize("loose, tight", [(1e-2, 1e-4), (1e-3, 1e-5)])
+def test_local_error_tighter_tolerance_gives_smaller_error(periods, loose, tight):
+    assert _soliton_error_local(periods * Z0_S, tight) < _soliton_error_local(periods * Z0_S, loose)
+
+@pytest.mark.parametrize("length", [1e3, 25e3, 150e3])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("tolerance", [1e-3, 1e-6])
+def test_local_error_power_decays_exponentially(length, n_pol, tolerance):
+    _, omega = _axes(256, 1e12)
+    a = np.ones((n_pol, 256), dtype=complex)
+    out = propagate(a, omega, FiberKernelParams(length, B2, 0.0, ALPHA), local_error=tolerance)
+    assert np.mean(np.abs(out)**2) == pytest.approx(np.exp(-ALPHA * length), abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("length, phi_max", [(10e3, 0.5), (50e3, 2.0)])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("tolerance", [1e-4, 1e-5])
+def test_local_error_matches_fine_phase_criterion(length, phi_max, n_pol, tolerance):
+    t, omega = _axes(1024, 2e12)
+    p0 = phi_max / (GAMMA * 8 / 9 * effective_length(length, 0.2e-3))
+    a = np.vstack([gaussian(t, 10e-12, p0 / n_pol)] * n_pol)
+    p = FiberKernelParams(length, B2, GAMMA, ALPHA)
+    reference = propagate(a, omega, p, max_step=50.0, max_phase_deg=0.01)
+    out = propagate(a, omega, p, local_error=tolerance)
+    assert np.linalg.norm(out - reference) / np.linalg.norm(reference) < 30 * tolerance
+
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("positions", [[0.0, 40e3, 80e3], [10e3, 30e3, 80e3]])
+def test_local_error_positions_first_and_last(n_pol, positions):
+    _, omega = _axes(256, 1e12)
+    a = _field(n_pol, 256, 3) * 1e-2
+    out, snaps = propagate(a, omega, FiberKernelParams(80e3, B2, GAMMA, ALPHA),
+                           positions=positions, local_error=1e-4)
+    assert len(snaps) == len(positions)
+    assert snaps[-1] == pytest.approx(out, abs=0)
+    if positions[0] == 0.0:
+        assert snaps[0] == pytest.approx(a, abs=0)
+
+@pytest.mark.parametrize("positions", [[20e3, 50e3, 80e3], [7e3, 33e3]])
+def test_local_error_positions_match_shorter_fibers_without_nonlinearity(positions):
+    _, omega = _axes(256, 1e12)
+    a = _field(2, 256, 4)
+    _, snaps = propagate(a, omega, FiberKernelParams(80e3, B2, 0.0, ALPHA),
+                         positions=positions, local_error=1e-4)
+    for z, snap in zip(positions, snaps):
+        alone = propagate(a, omega, FiberKernelParams(z, B2, 0.0, ALPHA))
+        assert snap == pytest.approx(alone, abs=1e-12)
+
+@pytest.mark.parametrize("length", [2e3, 10e3])
+def test_local_error_dgd_rms_follows_sqrt_length(length):
+    df, n = 1.25e9, 64
+    omega = 2 * np.pi * np.fft.fftfreq(n, 1 / (n * df))
+    def run(a, r):
+        return propagate(a, omega, FiberKernelParams(length, 0.0, 0.0, 0.0, D_P, L_C),
+                         rng=np.random.default_rng(10_000 + r), max_step=1e3, local_error=1e-4)
+    tau = jones_dgd(run, 200, df, n)
+    assert np.sqrt(np.mean(tau**2)) == pytest.approx(D_P * np.sqrt(length), abs=0, rel=0.10)
+
+@pytest.mark.parametrize("tolerance", [0.0, -1e-4])
+def test_local_error_refuses_non_positive_tolerance(tolerance):
+    _, omega = _axes(64, 1e12)
+    with pytest.raises(ValueError):
+        propagate(np.ones((1, 64), dtype=complex), omega, FiberKernelParams(1e3, B2, 0.0, ALPHA),
+                  local_error=tolerance)

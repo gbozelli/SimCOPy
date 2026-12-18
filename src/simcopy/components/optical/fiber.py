@@ -33,6 +33,7 @@ class Fiber:
     id: str = "fiber"
     max_step: float = 5e3             # passo maximo do SSFM [m] (SimulationConfig.ssfm_max_step)
     max_phase_deg: float = 0.5        # SimulationConfig.ssfm_max_phase_change_deg
+    local_error: float | None = None  # SimulationConfig.ssfm_local_error
     output_unit: ClassVar[str] = "sqrt(W)"
 
     @cached_property
@@ -58,7 +59,8 @@ class Fiber:
         x.require(Domain.OPTICAL, self.id)
         rng, max_step = self._pmd(x, ctx)
         return x.with_samples(propagate(x.samples, x.grid.omega, self.params, rng,
-                                        max_step=max_step, max_phase_deg=self.max_phase_deg))
+                                        max_step=max_step, max_phase_deg=self.max_phase_deg,
+                                        local_error=self.local_error))
 
     def along(self, x: Waveform, ctx: SimContext, positions) -> list[Waveform]:
         """
@@ -68,5 +70,6 @@ class Fiber:
         x.require(Domain.OPTICAL, self.id)
         rng, max_step = self._pmd(x, ctx)
         _, fields = propagate(x.samples, x.grid.omega, self.params, rng, max_step=max_step,
-                              max_phase_deg=self.max_phase_deg, positions=positions)
+                              max_phase_deg=self.max_phase_deg, positions=positions,
+                              local_error=self.local_error)
         return [x.with_samples(f) for f in fields]

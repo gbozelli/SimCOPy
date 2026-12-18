@@ -193,6 +193,7 @@ def test_full_system(path, exp):
     ("force_power_of_two", False),
     ("ssfm_max_step", 1e3),
     ("ssfm_max_phase_change_deg", 0.2),
+    ("ssfm_local_error", 1e-5),
     ("broadening_margin", 1.5),
     ("shot_noise", False),
     ("thermal_noise", False),

@@ -248,5 +248,6 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         force_power_of_two=sim.get("force_power_of_two", True),
         ssfm_max_step=sim.get("ssfm_max_step", 5e3),
         ssfm_max_phase_change_deg=sim.get("ssfm_max_phase_change_deg", 0.5),
-        **{k: sim[k] for k in ("shot_noise", "thermal_noise", "broadening_margin") if k in sim})
+        **{k: sim[k] for k in ("shot_noise", "thermal_noise", "broadening_margin",
+                               "ssfm_local_error") if k in sim})
     return system, simulation

@@ -1,6 +1,7 @@
 from dataclasses import FrozenInstanceError
 import pytest
 from simcopy.config.simulation import SimulationConfig
+from simcopy.config.system import ConfigError
 
 
 @pytest.mark.parametrize("symbol_rate, sps, n_symbols, sampling_rate, window", [
@@ -46,3 +47,13 @@ def test_is_frozen(field, value):
     sim = SimulationConfig.from_symbols(59.84e9, 16, 1024)
     with pytest.raises(FrozenInstanceError):
         setattr(sim, field, value)
+
+@pytest.mark.parametrize("tolerance", [0.0, -1e-5])
+def test_local_error_must_be_positive(tolerance):
+    with pytest.raises(ConfigError, match="ssfm_local_error"):
+        SimulationConfig.from_symbols(59.84e9, 16, 1024, ssfm_local_error=tolerance)
+
+@pytest.mark.parametrize("tolerance", [None, 1e-5, 1e-3])
+def test_local_error_is_optional(tolerance):
+    sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, ssfm_local_error=tolerance)
+    assert sim.ssfm_local_error == tolerance

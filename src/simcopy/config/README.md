@@ -77,7 +77,7 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - 'Seed' da raiz
 - Margem da banda
 - Presença (ou não) do ruído
-- Configurações da SSFM (Cálculo da propagação da luz na fibra)
+- Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
 - Margem da banda se simulação
 
 Obs: a taxa de amostragem e a janela de simulação são a exceção, pois são as únicas variáveis de simulação derivadas. Isso foi uma escolha de projeto, pois assim a realização da simulação fica mais automática.

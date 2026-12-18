@@ -174,3 +174,14 @@ def test_electrical_input_is_refused(n_pol, method):
             fiber.along(x, context(), [10e3])
         else:
             fiber(x, context())
+
+
+@pytest.mark.parametrize("tolerance", [1e-4, 1e-6])
+@pytest.mark.parametrize("length", [10e3, 80e3])
+def test_local_error_reaches_the_kernel(tolerance, length):
+    from simcopy.kernels.ssfm import propagate
+    cfg = FiberConfig(length=length, birefringence=NO_PMD)
+    fiber = Fiber(cfg, FREQUENCY, local_error=tolerance)
+    x = waveform(1e-2)
+    expected = propagate(x.samples, x.grid.omega, fiber.params, local_error=tolerance)
+    assert fiber(x, context()).samples == pytest.approx(expected, abs=0, rel=1e-15)
