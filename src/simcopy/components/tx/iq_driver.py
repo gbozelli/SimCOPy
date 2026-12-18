@@ -5,9 +5,9 @@ from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
 from ...core.signals import Bits, Domain, SignalError, Waveform
-from ...kernels.mapping import BITS_PER_SYMBOL, map_bits
-from ...kernels.pulse_shaping import (raised_cosine_response, root_raised_cosine_response,
-                                      shape_pulses)
+from ...kernels.common.mapping import BITS_PER_SYMBOL, map_bits
+from ...kernels.tx.pulse_shaping import (raised_cosine_response, root_raised_cosine_response,
+                                         shape_pulses)
 
 PULSES = {"raised_cosine": raised_cosine_response,
           "root_raised_cosine": root_raised_cosine_response}

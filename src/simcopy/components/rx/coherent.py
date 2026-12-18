@@ -6,10 +6,10 @@ import numpy as np
 from ...config.components import PhotodiodeConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
-from ...kernels.coherent import hybrid_90
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.photodetector import photocurrent, receiver_noise
-from ...kernels.wdm import frequency_shift
+from ...kernels.rx.hybrid import hybrid_90
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.rx.photodiode import photocurrent, receiver_noise
+from ...kernels.link.wdm import frequency_shift
 
 @dataclass(frozen=True)
 class LockedLocalOscillator:

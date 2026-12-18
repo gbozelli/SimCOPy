@@ -5,8 +5,8 @@ from typing import ClassVar
 from ...config.components import ADCConfig
 from ...core.context import SimContext
 from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
-from ...kernels.adc import sample_and_quantize
-from ...kernels.dsp import blind_receiver
+from ...kernels.rx.adc import sample_and_quantize
+from ...kernels.rx.dsp import blind_receiver
 
 @dataclass(frozen=True)
 class ADC:

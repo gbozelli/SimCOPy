@@ -10,8 +10,8 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 from . import analysis
 from .core.signals import Bits, DigitalSignal, Domain, Waveform
-from .kernels.demodulation import sample_symbols
-from .kernels.mapping import constellation
+from .kernels.measurement.coherent import sample_symbols
+from .kernels.common.mapping import constellation
 
 # Uma cor segue sempre a mesma coisa em todas as figuras (guia, seção 2).
 COLORS = {"entrada": "blue", "saída": "red", "I": "blue", "Q": "red", "bits": "black",
@@ -426,7 +426,7 @@ def plot_eye(result, channel: int = 0, max_traces: int = 400):
 
 def _plot_eye_pam(result, channel, m, current, sps, max_traces):
     """Olho de um sinal PAM de vários níveis: os níveis, os limiares e o Q de cada olho."""
-    from .kernels.mapping import gray_to_index
+    from .kernels.common.mapping import gray_to_index
     c = next(x for x in result.system.channels if x.index == channel)
     k = c.modulation.bits_per_symbol
     last = min(m.last_symbol, m.first_symbol + max_traces)

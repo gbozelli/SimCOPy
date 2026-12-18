@@ -7,7 +7,7 @@ from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
 from simcopy.core.units import Q_ELECTRON
-from simcopy.kernels.filters import lowpass_response, noise_bandwidth
+from simcopy.kernels.common.filters import lowpass_response, noise_bandwidth
 
 RS = 10e9
 FS = 160e9

@@ -50,6 +50,10 @@ s = sweep(r.system, r.simulation, "link.spans[0].fiber.length", np.arange(20e3, 
 
 Os pontos também podem rodar ao mesmo tempo, cada um num processo, com `processes` (`None` usa um processo por núcleo; na linha de comando, `--processes`). Nesse caso cada ponto roda inteiro, sem reaproveitar os estágios, mas as métricas são as mesmas, porque o ruído de cada bloco sai da semente e não da ordem. Cada processo guarda uma simulação inteira na memória: com 2^18 símbolos, de 1 a 2 GB. No Windows, um script que use a varredura em paralelo precisa do `if __name__ == "__main__":`.
 
+## link.py
+
+A parte comum das duas montagens: o mux, que só existe com mais de um canal, e o enlace (booster, fibras e amplificadores), depois dos transmissores. Também guarda os tipos da montagem e a frequência absoluta de cada canal. O IMDD e o coerente só montam o transmissor e o receptor de cada canal.
+
 ## imdd,py
 
 A montagem devolve uma lista de (id, bloco, entradas), na ordem de execução. `entradas` sao os ids dos estágios cujas saídas o bloco recebem. Com um só canal: transmissor -> enlace -> receptor. Com N canais: N transmissores -> mux -> enlace (campo agregado) -> N receptores.
@@ -69,5 +73,5 @@ DSP cego:  ADC -> receptor cego
 
 O laser CW é um estágio próprio. O modulador recebe a portadora e o sinal elétrico, e o oscilador local travado no laser do transmissor recebe a mesma saída do laser. O laser só usa a entrada para saber a grade e o canal. O oscilador local livre é outro laser CW, com o seu próprio ruído de fase.
 Com mais de um canal, o mux leva cada canal para a sua posição, e cada receptor começa pelo filtro óptico do seu canal. O oscilador local fica na frequência do canal mais o desvio pedido na configuração.
-A parte do DSP que usa os símbolos transmitidos (instante, polarização, fase, equalizador) fica na medida ('kernels/demodulation.py'). No modo cego, a medida só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece na medida, sem quantização.
+A parte do DSP que usa os símbolos transmitidos (instante, polarização, fase, equalizador) fica na medida ('kernels/measurement/coherent.py'). No modo cego, a medida só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece na medida, sem quantização.
 A montagem não recusa nada: o que ela não cobre (dupla polarização sem DSP, pulso de raiz do cosseno levantado sem DSP, canais IMDD e coerentes juntos etc.) já é recusado na construção da configuração ou na validação ('validation/README.md', seção "Onde fica cada checagem").

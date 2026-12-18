@@ -52,8 +52,8 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.core.grid import TimeGrid
 from simcopy.core.units import (beta2_from_dispersion, gamma_from_n2, db_per_m_to_np_per_m,
                                 frequency_to_wavelength)
-from simcopy.kernels.pulse_shaping import root_raised_cosine_response
-from simcopy.kernels.ssfm import FiberKernelParams, propagate
+from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
+from simcopy.kernels.link.fiber.ssfm import FiberKernelParams, propagate
 
 # fibra padrão: todas as seções usam esses valores, e zeram o que não interessa
 f0 = 193.1e12                                          # frequência central [Hz]
@@ -731,7 +731,7 @@ plt.show()
 
 # %% [markdown]
 # A energia bate, e o erro cai quatro vezes a cada metade do passo. Com isso, a fibra pode ser usada nos próximos notebooks.
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_ssfm.py' e 'kernels/tests/test_birefringence.py'), menos a XPM e a FWM, que por enquanto só são conferidas aqui.
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/link/fiber/tests/test_ssfm.py' e 'kernels/link/fiber/tests/test_birefringence.py'), menos a XPM e a FWM, que por enquanto só são conferidas aqui.
 
 # %% [markdown]
 # ## Referências

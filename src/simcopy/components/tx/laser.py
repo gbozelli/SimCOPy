@@ -8,9 +8,9 @@ from ...config.resolve import ResolvedRateEquationLaser, resolve_rate_equation_l
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...core.units import facet_power
-from ...kernels.laser.cw import cw_field
-from ...kernels.laser.rate_equations import (RateEquationParams, derivatives, integrate,
-                                             steady_state)
+from ...kernels.tx.laser.cw import cw_field
+from ...kernels.tx.laser.rate_equations import (RateEquationParams, derivatives, integrate,
+                                                steady_state)
 
 def rate_equation_params(cfg: RateEquationLaserConfig,
                          r: ResolvedRateEquationLaser) -> RateEquationParams:

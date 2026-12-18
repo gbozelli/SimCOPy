@@ -48,10 +48,10 @@ from simcopy.components.tx.laser import rate_equation_params
 from simcopy.config.resolve import resolve_rate_equation_laser
 from simcopy.config.components import RateEquationLaserConfig
 from simcopy.core.units import C_LIGHT, Q_ELECTRON, facet_power
-from simcopy.kernels.laser.cw import cw_field
-from simcopy.kernels.laser.rate_equations import gain, integrate, steady_state
-from simcopy.kernels.laser.small_signal import (bandwidth_3db, linearize, modulation_response,
-                                                normalized_modulation_response)
+from simcopy.kernels.tx.laser.cw import cw_field
+from simcopy.kernels.tx.laser.rate_equations import gain, integrate, steady_state
+from simcopy.kernels.tx.laser.small_signal import (bandwidth_3db, linearize, modulation_response,
+                                                   normalized_modulation_response)
 
 f0 = C_LIGHT / 1550e-9                                 # frequência do laser [Hz]
 config = RateEquationLaserConfig(
@@ -525,7 +525,7 @@ plt.show()
 # A modulação direta ocupa 85 GHz, 3,4 vezes mais que a mesma forma de pulso sem chirp. O espectro também não é simétrico: a maior parte vai para o azul, por causa das subidas.
 # Na fibra, um espectro mais largo sofre mais com a dispersão, e os pulsos alargam mais. Por isso a modulação direta é pouco usada a partir de uns 5 Gb/s [1, seção 3.4.2]. Para taxas maiores, o laser fica em onda contínua, e quem modula é um dispositivo separado. É o assunto do próximo notebook.
 #
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/laser/tests' e 'components/tx/tests/test_laser.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tx/laser/tests' e 'components/tx/tests/test_laser.py').
 
 # %% [markdown]
 # ## Referências

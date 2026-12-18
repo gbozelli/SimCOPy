@@ -5,8 +5,8 @@ from typing import ClassVar
 from ...config.components import PhotodiodeConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.photodetector import photocurrent, receiver_noise
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.rx.photodiode import photocurrent, receiver_noise
 
 @dataclass(frozen=True)
 class Photodiode:

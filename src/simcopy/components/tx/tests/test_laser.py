@@ -8,7 +8,7 @@ from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
 from simcopy.core.units import facet_power
-from simcopy.kernels.laser.rate_equations import steady_state
+from simcopy.kernels.tx.laser.rate_equations import steady_state
 
 FREQUENCY = 193.7e12
 FS = 160e9

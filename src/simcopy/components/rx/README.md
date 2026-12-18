@@ -31,7 +31,7 @@ Com uma polarização, só a X do sinal é misturada. Com duas, é o receptor co
 
 ## dsp.py
 
-Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) fica na medida ('kernels/demodulation.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
+Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) fica na medida ('kernels/measurement/coherent.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
 
 ### Compensação de dispersão
 

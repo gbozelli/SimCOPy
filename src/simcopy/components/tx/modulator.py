@@ -5,8 +5,8 @@ from typing import ClassVar
 from ...config.components import CWLaserConfig, MZMConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.modulator.mzm import mzm_field, push_pull
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.tx.modulator import mzm_field, push_pull
 from .laser import CWLaser
 
 def arm_amplitudes(insertion_loss_db: float, extinction_ratio_db: float) -> tuple[float, float]:

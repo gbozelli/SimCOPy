@@ -5,8 +5,8 @@ from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
-from ...kernels.dsp import dispersion_compensation_response, estimate_frequency_offset
-from ...kernels.pulse_shaping import root_raised_cosine_response
+from ...kernels.rx.dsp import dispersion_compensation_response, estimate_frequency_offset
+from ...kernels.tx.pulse_shaping import root_raised_cosine_response
 
 @dataclass(frozen=True)
 class DispersionCompensator:

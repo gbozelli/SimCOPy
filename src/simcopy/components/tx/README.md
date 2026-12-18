@@ -13,7 +13,7 @@ Com o filtro elétrico ligado, o NRZ passa por um passa-baixas com −3 dB em um
 
 ## iq_driver.py
 
-Sinal elétrico do coerente, I + iQ, uma linha por polarização. Os bits viram símbolos da constelação ('kernels/mapping.py') e cada símbolo vira um pulso de Nyquist [6, 9]:
+Sinal elétrico do coerente, I + iQ, uma linha por polarização. Os bits viram símbolos da constelação ('kernels/common/mapping.py') e cada símbolo vira um pulso de Nyquist [6, 9]:
 - cosseno levantado, como o conversor digital-analógico do código do professor [8], com o sinal valendo o símbolo no centro de cada intervalo,
 - raiz do cosseno levantado, como no VPI [7], que só fecha o critério de Nyquist depois do filtro casado no receptor.
 

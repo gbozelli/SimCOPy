@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 from dataclasses import replace
-from ..components.optical.power import PowerControl
-from ..components.optical.wdm import Demultiplexer, Multiplexer
+from ..components.link.power import PowerControl
+from ..components.link.wdm import Demultiplexer
 from ..components.rx.adc import ADC, BlindReceiver
 from ..components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
 from ..components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensator, MatchedFilter
@@ -16,7 +16,7 @@ from ..config.simulation import SimulationConfig
 from ..config.channel import CoherentChannel
 from ..config.components import OpticalFilterConfig
 from ..config.system import SystemConfig
-from .imdd import Pipeline, _in_series, build_link, channel_frequency
+from .link import Pipeline, build_mux_and_link, channel_frequency
 
 LO_RNG_ROLE = "lo_laser_phase"
 
@@ -107,7 +107,7 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
         last = f"{p}.filter"
     if dsp.mode == "blind":
         # DSP cego: ADC (2 amostras por simbolo, quantizado) e o receptor cego, que nao usa os
-        # dados. A medida so casa a saida com os dados (kernels/demodulation.py, measure_blind).
+        # dados. A medida so casa a saida com os dados (kernels/measurement/coherent.py, measure_blind).
         pipeline.append((f"{p}.adc", ADC(rx.adc, channel.symbol_rate, id=f"{p}.adc"), (last,)))
         pipeline.append((f"{p}.dsp", BlindReceiver(
             channel.modulation.name, taps=dsp.equalizer_taps, step_size=dsp.step_size,
@@ -125,15 +125,8 @@ def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved
         tx = build_coherent_tx(c, rc, system)
         pipeline += tx
         tx_ends.append(tx[-1][0])
-    if system.n_channels > 1:
-        offsets = tuple(rc.channel_offset for rc in resolved.channels)
-        pipeline.append(("mux", Multiplexer(offsets, system.mux, id="mux"), tuple(tx_ends)))
-        link_input = "mux"
-    else:
-        link_input = tx_ends[0]
-    link = _in_series(build_link(system, simulation), link_input)
-    pipeline += link
-    link_end = link[-1][0] if link else link_input
+    shared, link_end = build_mux_and_link(system, simulation, resolved, tx_ends)
+    pipeline += shared
     for c, rc in zip(system.channels, resolved.channels):
         pipeline += build_coherent_rx(c, rc, system, simulation, resolved, link_end)
     return pipeline

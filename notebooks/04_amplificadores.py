@@ -42,8 +42,8 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.core.grid import TimeGrid
 from simcopy.core.units import (H_PLANCK, Q_ELECTRON, db_per_m_to_np_per_m, db_to_lin, dbm_to_w,
                                 lin_to_db, w_to_dbm)
-from simcopy.kernels.amplifier import amplify, ase_psd, nsp_from_noise_figure
-from simcopy.kernels.ssfm import FiberKernelParams, propagate
+from simcopy.kernels.link.amplifier import amplify, ase_psd, nsp_from_noise_figure
+from simcopy.kernels.link.fiber.ssfm import FiberKernelParams, propagate
 
 f0 = 193.1e12                                          # [Hz]
 photon_energy = H_PLANCK * f0                          # [J]
@@ -324,7 +324,7 @@ plt.show()
 # Vamos conferir os dois com o sinal de −20 dBm.
 
 # %%
-from simcopy.components.optical.amplifier import Amplifier
+from simcopy.components.link.amplifier import Amplifier
 from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
 from simcopy.core.signals import Domain, SignalGeometry, Waveform
@@ -343,7 +343,7 @@ for name, amplifier_config in configs.items():
 
 # %% [markdown]
 # Para essa entrada, os dois jeitos dão o mesmo ganho, e a OSNR é a da equação (33 dB).
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_amplifier.py' e 'components/optical/tests/test_amplifier.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/link/tests/test_amplifier.py' e 'components/link/tests/test_amplifier.py').
 
 # %% [markdown]
 # ## Referências

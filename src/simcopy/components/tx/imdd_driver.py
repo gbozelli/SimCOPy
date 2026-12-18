@@ -6,8 +6,9 @@ from typing import ClassVar
 from ...config.components import ElectricalFilterConfig
 from ...core.context import SimContext
 from ...core.signals import Bits, Domain, SignalError, Waveform
-from ...kernels.electrical import nrz, pam_drive_levels
-from ...kernels.filters import apply_response, lowpass_response
+from ...kernels.tx.driver import nrz
+from ...kernels.common.mapping import pam_drive_levels
+from ...kernels.common.filters import apply_response, lowpass_response
 
 @dataclass(frozen=True)
 class NRZDriver:

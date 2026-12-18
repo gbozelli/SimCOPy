@@ -41,7 +41,7 @@ from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalGeometry, Waveform
 from simcopy.core.units import C_LIGHT
-from simcopy.kernels.modulator.mzm import arcsin_predistortion, iq_field, mzm_field, push_pull
+from simcopy.kernels.tx.modulator import arcsin_predistortion, iq_field, mzm_field, push_pull
 
 v_pi = 5.0                                             # [V]
 f0 = C_LIGHT / 1550e-9                                 # [Hz]
@@ -332,7 +332,7 @@ print(f"IQModulator: diferença = {np.max(np.abs(output.samples[0] - light * dri
 
 # %% [markdown]
 # Os dois blocos dão o mesmo resultado, a menos do arredondamento.
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/modulator/tests/test_mzm.py', 'components/tx/tests/test_modulator.py' e 'components/tx/tests/test_iq_modulator.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tx/tests/test_modulator.py', 'components/tx/tests/test_modulator.py' e 'components/tx/tests/test_iq_modulator.py').
 
 # %% [markdown]
 # ## Referências

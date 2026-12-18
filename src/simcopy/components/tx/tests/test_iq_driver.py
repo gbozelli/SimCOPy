@@ -5,8 +5,8 @@ from simcopy.components.tx.iq_driver import NyquistDriver
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Bits, Domain, SignalError, SignalGeometry
-from simcopy.kernels.mapping import BITS_PER_SYMBOL, map_bits
-from simcopy.kernels.pulse_shaping import root_raised_cosine_response
+from simcopy.kernels.common.mapping import BITS_PER_SYMBOL, map_bits
+from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
 
 RS = 32e9
 

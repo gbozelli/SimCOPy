@@ -1,6 +1,6 @@
 # Components
 
-Os componentes são os blocos do simulador: transmissor ('tx'), enlace óptico ('optical') e receptor ('rx'). Cada bloco junta a configuração do componente e as grandezas que derivam dela, e chama os kernels para transformar o sinal. As contas que mudam o sinal ficam em 'kernels', e as montagens que ligam os blocos em ordem ficam em 'pipelines'.
+Os componentes são os blocos do simulador: transmissor ('tx'), enlace óptico ('link') e receptor ('rx'). Cada bloco junta a configuração do componente e as grandezas que derivam dela, e chama os kernels para transformar o sinal. As contas que mudam o sinal ficam em 'kernels', e as montagens que ligam os blocos em ordem ficam em 'pipelines'.
 
 ## base.py
 

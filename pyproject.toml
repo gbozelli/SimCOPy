@@ -37,3 +37,13 @@ name = "Camadas: core < analysis < config < validation < kernels < components < 
 type = "layers"
 layers = ["simcopy.plotting", "simcopy.pipelines", "simcopy.components", "simcopy.kernels",
           "simcopy.validation", "simcopy.config", "simcopy.analysis", "simcopy.core"]
+[[tool.importlinter.contracts]]
+# measurement (BER, EVM, GMI, DSP com os símbolos conhecidos) usa os kernels dos blocos, e nunca o
+# contrário: um bloco não depende da medida.
+name = "Kernels dos blocos não importam de kernels.measurement"
+type = "forbidden"
+source_modules = ["simcopy.kernels.link", "simcopy.kernels.tx", "simcopy.kernels.rx",
+                  "simcopy.kernels.common", "simcopy.components"]
+forbidden_modules = ["simcopy.kernels.measurement"]
+# o teste do receptor cego alinha a saída aos símbolos enviados para contar os erros
+ignore_imports = ["simcopy.kernels.rx.tests.test_dsp -> simcopy.kernels.measurement.coherent"]

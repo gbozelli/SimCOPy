@@ -6,8 +6,8 @@ from simcopy.config.components import ADCConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import DigitalSignal, Domain, SignalError, SignalGeometry, Waveform
-from simcopy.kernels.mapping import map_bits, nearest_points
-from simcopy.kernels.pulse_shaping import raised_cosine_response, shape_pulses
+from simcopy.kernels.common.mapping import map_bits, nearest_points
+from simcopy.kernels.tx.pulse_shaping import raised_cosine_response, shape_pulses
 
 RS = 32e9
 N_SYMBOLS = 512

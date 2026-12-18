@@ -28,7 +28,7 @@ QPSK  = Modulation("QPSK", 2)
 QAM16 = Modulation("16QAM", 4)
 QAM64 = Modulation("64QAM", 6)
 IMDD_FORMATS = {"OOK": OOK, "PAM4": PAM4}
-# Os formatos coerentes são os que têm mapeamento em kernels/mapping.py (o 32QAM, em cruz, ainda não).
+# Os formatos coerentes são os que têm mapeamento em kernels/common/mapping.py (o 32QAM, em cruz, ainda não).
 DCS_FORMATS = {"BPSK": BPSK, "QPSK": QPSK, "16QAM": QAM16, "64QAM": QAM64}
 SQUARE_QAM_FORMATS = ("16QAM", "64QAM")    # os que pedem o filtro casado com a raiz do cosseno
 

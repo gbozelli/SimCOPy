@@ -38,8 +38,8 @@ from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalGeometry, Waveform
 from simcopy.core.units import Q_ELECTRON, dbm_to_w, lin_to_db, w_to_dbm
-from simcopy.kernels.filters import apply_response, lowpass_response, noise_bandwidth
-from simcopy.kernels.photodetector import photocurrent, receiver_noise, thermal_density
+from simcopy.kernels.common.filters import apply_response, lowpass_response, noise_bandwidth
+from simcopy.kernels.rx.photodiode import photocurrent, receiver_noise, thermal_density
 
 responsivity = 1.0                                     # [A/W]
 
@@ -269,7 +269,7 @@ plt.show()
 # É por isso que o fator Q é útil. Uma BER de $10^{-9}$ precisa de Q = 6, e para contar esses erros seriam necessários mais de $10^{10}$ bits. Pela fórmula, bastam algumas centenas.
 # No próximo sistema (notebook 07), entram o transmissor e a fibra.
 #
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_photodetector.py', 'kernels/tests/test_filters.py' e 'components/rx/tests/test_photodiode.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/rx/tests/test_photodiode.py', 'kernels/common/tests/test_filters.py' e 'components/rx/tests/test_photodiode.py').
 
 # %% [markdown]
 # ## Referências

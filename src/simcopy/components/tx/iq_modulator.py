@@ -6,8 +6,8 @@ import numpy as np
 from ...config.components import IQImpairments, IQMZMConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.modulator.mzm import arcsin_predistortion, iq_field
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.tx.modulator import arcsin_predistortion, iq_field
 from .modulator import arm_amplitudes
 
 @dataclass(frozen=True)

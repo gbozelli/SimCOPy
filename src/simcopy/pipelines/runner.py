@@ -14,9 +14,9 @@ from ..config.simulation import SimulationConfig
 from ..config.system import SystemConfig
 from ..core.context import SimContext
 from ..core.units import w_to_dbm
-from ..kernels.decision import PAMMeasurement, QMeasurement, measure_ook, measure_pam
-from ..kernels.demodulation import (CoherentMeasurement, measure_blind, measure_coherent,
-                                    measure_data_aided)
+from ..kernels.measurement.imdd import PAMMeasurement, QMeasurement, measure_ook, measure_pam
+from ..kernels.measurement.coherent import (CoherentMeasurement, measure_blind, measure_coherent,
+                                            measure_data_aided)
 from ..validation.base import Severity, ValidationFailed, Violation
 from ..validation.rules import validate
 from .coherent import build as build_coherent, measured_stage
