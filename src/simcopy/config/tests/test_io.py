@@ -209,6 +209,7 @@ def test_full_system(path, exp):
     ("shot_noise", False),
     ("thermal_noise", False),
     ("mutual_information", False),
+    ("precision", "single"),
 ])
 def test_full_simulation(path, exp):
     _, simulation = load(DATA / "config_test.yaml")

@@ -63,3 +63,4 @@ simulation:
   shot_noise: false
   thermal_noise: false
   mutual_information: false
+  precision: single

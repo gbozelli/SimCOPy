@@ -3,6 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
+import scipy.fft
 from . import birefringence as bir
 
 MANAKOV_FACTOR = 8.0 / 9.0
@@ -17,6 +18,15 @@ LOCAL_ERROR_FIRST_PHASE_DEG = 0.5
 
 # Passo mínimo [m]: o critério da fase não deixa o passo cair abaixo disso
 MIN_STEP = 1.0
+
+# Precisão do campo dentro da fibra. Em precisão simples, a FFT é a do scipy, que tem as
+# transformadas em complex64 (a do numpy calcula em dupla e devolve em simples, sem ganho).
+PRECISION = {"double": (np.complex128, np.fft), "single": (np.complex64, scipy.fft)}
+
+def _precision(precision: str):
+    if precision not in PRECISION:
+        raise ValueError(f"precision = {precision!r}; use {sorted(PRECISION)}")
+    return PRECISION[precision]
 
 @dataclass(frozen=True)
 class FiberKernelParams:
@@ -50,7 +60,7 @@ def quantized_step(dz: float, max_step: float) -> float:
 
 def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
               max_phase_deg: float, min_step: float = MIN_STEP, positions=None,
-              local_error: float | None = None):
+              local_error: float | None = None, precision: str = "double"):
     """
     field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
@@ -69,8 +79,14 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
     positions: distâncias em ordem crescente, de 0 a p.length
     O passo é encurtado para cair em cada posição, então a sequencia de passos 
     (e o sorteio da PMD) nao e a mesma de uma chamada sem `positions`.
+
+    precision: "double" (complex128) ou "single" (complex64). O campo devolvido fica nessa
+    precisão. O passo sai da potência de pico, que muda um pouco com a precisão; quando ela cai
+    perto da fronteira entre dois passos, a sequência de passos muda, e com PMD o sorteio também.
+    É outra realização da PMD, com a mesma estatística.
     """
-    field = np.array(field, dtype=complex, copy=True)
+    dtype, fft = _precision(precision)
+    field = np.array(field, dtype=dtype, copy=True)
     vec = field.shape[0] == 2
     pending, snapshots = [], []
     if positions is not None:
@@ -85,7 +101,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
         if local_error <= 0:
             raise ValueError("local_error: a tolerancia do erro local tem de ser positiva")
         u = _propagate_local_error(field, omega, p, rng, max_step, min_step, local_error,
-                                   pending, snapshots)
+                                   pending, snapshots, dtype, fft)
         return (u, snapshots) if positions is not None else u
     nl_factor = MANAKOV_FACTOR if p.manakov else 1.0
     max_phase = np.deg2rad(max_phase_deg)
@@ -104,7 +120,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
             if dtau != 0.0:
                 ph = np.exp(-0.5j * omega * dtau)
                 first = np.vstack([half * ph, half * np.conj(ph)])
-            operators[dz] = (half, first)
+            operators[dz] = (half.astype(dtype), first.astype(dtype))
         return operators[dz]
 
     def finish(spectrum, rest):
@@ -130,21 +146,22 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
             dz = min(dz, pending[0] - z)
 
         half, first = step_operators(dz)
-        u = np.fft.ifft(finish(np.fft.fft(u, axis=-1), rest) * first, axis=-1)
+        u = fft.ifft(finish(fft.fft(u, axis=-1), rest) * first, axis=-1)
 
         # Comprimento efetivo do passo.
         # A intensidade aqui é a do ponto médio.
         # Sem isso, passos podem errar a fase não linear.
         dz_nl = dz if p.alpha_np == 0 else 2.0 * np.sinh(p.alpha_np * dz / 2) / p.alpha_np
-        u = u * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(u)**2, axis=0) * dz_nl)
+        # dz_nl como float do python, para não levar o campo de volta à precisão dupla
+        u = u * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(u)**2, axis=0) * float(dz_nl))
 
         rotation = None
         if pmd and bir.sections_crossed(z, z + dz, p.correlation_length) > 0:
-            rotation = bir.random_su2(rng)
+            rotation = bir.random_su2(rng).astype(dtype)
         rest, rest_loss = (half, rotation), np.exp(-p.alpha_np * dz / 2)
         z += dz
         if z >= p.length - 1e-9 or (pending and z >= pending[0] - 1e-9):
-            u = np.fft.ifft(finish(np.fft.fft(u, axis=-1), rest), axis=-1)
+            u = fft.ifft(finish(fft.fft(u, axis=-1), rest), axis=-1)
             rest, rest_loss = None, 1.0
         while pending and z >= pending[0] - 1e-9:
             snapshots.append(u.copy())
@@ -152,7 +169,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
     return (u, snapshots) if positions is not None else u
 
 def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, min_step,
-                           tolerance, pending, snapshots):
+                           tolerance, pending, snapshots, dtype=np.complex128, fft=np.fft):
     """
     SSFM com o passo do método do erro local [Sinkin et al., 2003]. De z, um passo grosso de 2h e
     dois finos de h chegam a z + 2h; δ = ‖u_f − u_g‖/‖u_f‖ é comparado com a tolerância δ_G:
@@ -175,23 +192,23 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
         if dz not in operators:
             if len(operators) >= 6:
                 operators.pop(next(iter(operators)))
-            operators[dz] = linear_operator(omega, p, dz)
+            operators[dz] = linear_operator(omega, p, dz).astype(dtype)
         return operators[dz]
 
     def nonlinear(a, dz):
         dz_nl = dz if p.alpha_np == 0 else 2.0 * np.sinh(p.alpha_np * dz / 2) / p.alpha_np
-        return a * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(a)**2, axis=0) * dz_nl)
+        return a * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(a)**2, axis=0) * float(dz_nl))
 
     def steps(spectrum, sizes):
         """Passos simétricos seguidos, com os meios passos lineares do meio juntos."""
         a = spectrum * linear(sizes[0] / 2)
         for i, dz in enumerate(sizes):
-            a = np.fft.fft(nonlinear(np.fft.ifft(a, axis=-1), dz), axis=-1)
+            a = fft.fft(nonlinear(fft.ifft(a, axis=-1), dz), axis=-1)
             rest = dz / 2 + (sizes[i + 1] / 2 if i + 1 < len(sizes) else 0.0)
             a = a * linear(rest)
         return a
 
-    spectrum = np.fft.fft(field, axis=-1)
+    spectrum = fft.fft(field, axis=-1)
     pmax = float(np.max(np.sum(np.abs(field)**2, axis=0))) * nl_factor * p.gamma
     first = np.deg2rad(LOCAL_ERROR_FIRST_PHASE_DEG) / pmax if pmax > 0 else max_step
     h = quantized_step(first / 2, max_step / 2)
@@ -205,7 +222,7 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
                 if vec and p.pmd_coefficient > 0 else 0.0)
         if dtau != 0.0:
             ph = np.exp(-0.5j * omega * dtau)
-            start = spectrum * np.vstack([ph, np.conj(ph)])
+            start = spectrum * np.vstack([ph, np.conj(ph)]).astype(dtype)
         coarse = steps(start, [2 * hh])
         fine = steps(start, [hh, hh])
         delta = np.linalg.norm(fine - coarse) / max(np.linalg.norm(fine), 1e-300)
@@ -214,7 +231,8 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
             continue
         spectrum = (4 * fine - coarse) / 3
         if pmd and bir.sections_crossed(z, z + 2 * hh, p.correlation_length) > 0:
-            spectrum = np.vstack(bir.apply_rotation(spectrum[0], spectrum[1], bir.random_su2(rng)))
+            spectrum = np.vstack(bir.apply_rotation(spectrum[0], spectrum[1],
+                                                    bir.random_su2(rng).astype(dtype)))
         z += 2 * hh
         if hh == h:                  # um trecho encurtado pelo fim não muda o passo
             if delta > tolerance:
@@ -222,8 +240,8 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
             elif delta < tolerance / 2:
                 h = hh * LOCAL_ERROR_GROWTH
         if pending and z >= pending[0] - 1e-9:
-            u = np.fft.ifft(spectrum, axis=-1)
+            u = fft.ifft(spectrum, axis=-1)
             while pending and z >= pending[0] - 1e-9:
                 snapshots.append(u.copy())
                 pending.pop(0)
-    return np.fft.ifft(spectrum, axis=-1)
+    return fft.ifft(spectrum, axis=-1)

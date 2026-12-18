@@ -70,3 +70,19 @@ def test_local_error_must_be_positive(tolerance):
 def test_local_error_is_optional(tolerance):
     sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, ssfm_local_error=tolerance)
     assert sim.ssfm_local_error == tolerance
+
+@pytest.mark.parametrize("precision", ["float", "complex64", "Single", ""])
+@pytest.mark.parametrize("sps", [8, 16])
+def test_unknown_precision_is_refused(precision, sps):
+    with pytest.raises(ConfigError, match="precision"):
+        SimulationConfig.from_symbols(59.84e9, sps, 1024, precision=precision)
+
+@pytest.mark.parametrize("precision", ["double", "single"])
+@pytest.mark.parametrize("sps", [8, 16])
+def test_precision_is_kept(precision, sps):
+    assert SimulationConfig.from_symbols(59.84e9, sps, 1024, precision=precision).precision == \
+        precision
+
+@pytest.mark.parametrize("sps", [8, 16])
+def test_default_precision_is_double(sps):
+    assert SimulationConfig.from_symbols(59.84e9, sps, 1024).precision == "double"

@@ -38,7 +38,8 @@ def build_link(system: SystemConfig, simulation: SimulationConfig) -> Chain:
         chain.append((f"{s}.fiber", Fiber(span.fiber, fc, id=f"{s}.fiber",
                                           max_step=simulation.ssfm_max_step,
                                           max_phase_deg=simulation.ssfm_max_phase_change_deg,
-                                          local_error=simulation.ssfm_local_error)))
+                                          local_error=simulation.ssfm_local_error,
+                                          precision=simulation.precision)))
         if span.amplifier is not None:
             chain.append((f"{s}.amplifier", Amplifier(span.amplifier, fc, n,
                                                       id=f"{s}.amplifier", signal_band=band)))

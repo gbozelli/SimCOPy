@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
+from typing import Literal
 from .system import ConfigError
 from .levels import advanced, development
 
@@ -21,7 +22,13 @@ class SimulationConfig:
     # MI e GMI dos canais coerentes ('chN.information')
     mutual_information: bool = advanced(True)
 
+    # precisão do campo na fibra: "single" (complex64) é mais rápida ('kernels/README.md', ssfm)
+    precision: Literal["double", "single"] = development("double")
+
     def __post_init__(self):
+        if self.precision not in ("double", "single"):
+            raise ConfigError(f"simulation.precision = {self.precision!r}; use 'double' ou "
+                              f"'single'.")
         if self.ssfm_local_error is not None and self.ssfm_local_error <= 0:
             raise ConfigError("simulation: ssfm_local_error tem de ser positivo (ou ausente).")
 

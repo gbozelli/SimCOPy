@@ -283,6 +283,16 @@ no lugar de Δz. É a mesma ideia do comprimento efetivo L_eff = (1 − e^(−α
 
 A constante de propagação β(ω) tem o termo (β3/6)·(Δω)³, com Δω a frequência óptica em relação à referência [6]. O eixo da FFT é a frequência óptica com o sinal trocado (ver Convenções). Nessa troca, termos pares em ω, como o de β2, não mudam, e termos ímpares, como o de β3, trocam de sinal. Por isso o termo de β3 aparece com sinal negativo.
 
+##### Precisão simples
+
+Com `precision = "single"`, o campo, os operadores lineares e a rotação da PMD ficam em complex64, e a FFT é a do scipy. A do numpy aceita complex64, mas calcula em precisão dupla e devolve em simples, sem ganho de tempo. Com o campo (2, 2^19), uma FFT e uma inversa caem de 58 para 33 ms, e a parte não linear de 25 para 18 ms. Em precisão dupla nada muda, e a FFT continua a do numpy, para o resultado ser o mesmo de antes.
+
+O erro de arredondamento da precisão simples (cerca de 10⁻⁷ por operação) se acumula a cada passo. Com o critério da fase, o desvio do campo em relação à precisão dupla fica entre 10⁻⁶ e 10⁻⁴, de 4 a 1000 vezes abaixo do que muda ao cortar a fase máxima por passo pela metade. A energia, sem perdas, deriva cerca de 10⁻⁷ por passo (3·10⁻⁴ em alguns milhares de passos). Com o método do erro local, a estimativa do erro de cada passo chega ao nível do arredondamento, e o desvio fica perto de 4·10⁻⁴ mesmo com tolerância de 10⁻⁵: a precisão simples não combina com tolerâncias abaixo de ~10⁻³.
+
+O passo sai da potência de pico, que muda um pouco com a precisão. Quando ela cai perto da fronteira entre dois passos, a sequência de passos muda e, com PMD, o sorteio da rotação também: é outra realização da PMD, com a mesma estatística.
+
+O campo volta para complex128 na saída do bloco da fibra ('components/link/fiber.py'), e o resto da cadeia segue em precisão dupla. A fibra é quase todo o tempo de uma simulação com enlace (92% no 400ZR), então o ganho de levar o resto para complex64 seria pequeno.
+
 #### birefringence.py
 
 A fibra real não é perfeitamente circular. As duas polarizações viajam com velocidades um pouco diferentes (birrefringência), e o eixo dessa diferença muda ao longo da fibra, de forma aleatória. O efeito acumulado é a dispersão dos modos de polarização (PMD): um atraso entre as polarizações, o DGD (atraso diferencial de grupo).
