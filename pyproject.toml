@@ -24,6 +24,9 @@ packages = ["src/simcopy"]
 # Testes ficam junto de cada modulo: src/simcopy/<modulo>/tests/.
 testpaths = ["src"]
 pythonpath = ["src"]
+# os lentos rodam o sistema inteiro; ficam fora da execução padrão. Todos: pytest -m ""
+markers = ["slow: roda o sistema inteiro e leva mais de alguns segundos"]
+addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 92
