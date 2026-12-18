@@ -56,7 +56,7 @@ A parte comum das duas montagens: o mux, que só existe com mais de um canal, e 
 
 ## imdd,py
 
-A montagem devolve uma lista de (id, bloco, entradas), na ordem de execução. `entradas` sao os ids dos estágios cujas saídas o bloco recebem. Com um só canal: transmissor -> enlace -> receptor. Com N canais: N transmissores -> mux -> enlace (campo agregado) -> N receptores.
+A montagem devolve uma lista de (id, bloco, entradas), na ordem de execução. `entradas` sao os ids dos estágios cujas saídas o bloco recebem. Com um só canal: transmissor (bits -> mapeador -> acionamento -> laser ou modulador) -> enlace -> receptor -> medidor ('chN.measure', OOK ou PAM, com a corrente e os bits). O IMDD não tem demapeador: o limiar de decisão sai do próprio medidor. Com N canais: N transmissores -> mux -> enlace (campo agregado) -> N receptores.
 As condicionais da cascata são escolhas da montagem. Os ids sao a chave das sementes dos blocos novos e o rotulo de cada estagio no resultado.
 
 ## coherent.py
@@ -64,14 +64,18 @@ As condicionais da cascata são escolhas da montagem. Os ids sao a chave das sem
 Montagem do sistema coerente. Ordem de execução por canal (entre parênteses, os estágios opcionais):
 
 ```
-bits -> acionamento de Nyquist -> laser CW -> modulador IQ -> (controle de potência)
+bits -> mapeador -> acionamento de Nyquist -> laser CW -> modulador IQ -> (controle de potência)
 N canais -> mux -> enlace (booster, fibras, amplificadores)
 (filtro do canal) -> oscilador local -> híbrida de 90° + detecção balanceada
 com DSP:   compensação de dispersão -> (desvio de frequência) -> (filtro casado)
-DSP cego:  ADC -> receptor cego
+sem DSP:   medidor
+DSP cego:  ADC -> receptor cego -> alinhamento aos dados -> demapeador -> medidor
+conhecidos: receptor com os símbolos conhecidos -> demapeador -> medidor
 ```
+
+Os ids novos são 'chN.tx.mapper', 'chN.rx.dsp', 'chN.rx.aligner', 'chN.rx.demapper' e 'chN.measure'. O medidor é sempre o último estágio do canal, e as métricas do resultado são a saída dele. Os símbolos do resultado são a entrada do demapeador.
 
 O laser CW é um estágio próprio. O modulador recebe a portadora e o sinal elétrico, e o oscilador local travado no laser do transmissor recebe a mesma saída do laser. O laser só usa a entrada para saber a grade e o canal. O oscilador local livre é outro laser CW, com o seu próprio ruído de fase.
 Com mais de um canal, o mux leva cada canal para a sua posição, e cada receptor começa pelo filtro óptico do seu canal. O oscilador local fica na frequência do canal mais o desvio pedido na configuração.
-A parte do DSP que usa os símbolos transmitidos (instante, polarização, fase, equalizador) fica na medida ('kernels/measurement/coherent.py'). No modo cego, a medida só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece na medida, sem quantização.
+O receptor com os símbolos conhecidos ('components/rx/data_aided.py') recebe o sinal e a saída do mapeador. No modo cego, o alinhamento ('components/measurement/aligner.py') só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece no receptor, sem quantização.
 A montagem não recusa nada: o que ela não cobre (dupla polarização sem DSP, pulso de raiz do cosseno levantado sem DSP, canais IMDD e coerentes juntos etc.) já é recusado na construção da configuração ou na validação ('validation/README.md', seção "Onde fica cada checagem").

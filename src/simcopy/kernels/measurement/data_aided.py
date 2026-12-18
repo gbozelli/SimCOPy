@@ -1,5 +1,6 @@
 """DSP com os símbolos transmitidos conhecidos: instante, frequência, fase, polarização e
-equalizador. Faz parte da medida, e não é um bloco, porque usa os próprios símbolos como referência.
+equalizador. Fica na medida porque usa os próprios símbolos como referência; o bloco que a usa é
+o 'components/rx/data_aided.py', com uma exceção no import-linter.
 """
 from __future__ import annotations
 import numpy as np

@@ -39,11 +39,18 @@ layers = ["simcopy.plotting", "simcopy.pipelines", "simcopy.components", "simcop
           "simcopy.validation", "simcopy.config", "simcopy.analysis", "simcopy.core"]
 [[tool.importlinter.contracts]]
 # measurement (BER, EVM, GMI, DSP com os símbolos conhecidos) usa os kernels dos blocos, e nunca o
-# contrário: um bloco não depende da medida.
-name = "Kernels dos blocos não importam de kernels.measurement"
+# contrário: um bloco do sistema não depende da medida. Os medidores ficam em
+# components/measurement, fora da lista.
+name = "Kernels e blocos do sistema não importam de kernels.measurement"
 type = "forbidden"
 source_modules = ["simcopy.kernels.link", "simcopy.kernels.tx", "simcopy.kernels.rx",
-                  "simcopy.kernels.common", "simcopy.components"]
+                  "simcopy.kernels.common", "simcopy.components.base", "simcopy.components.link",
+                  "simcopy.components.tx", "simcopy.components.rx"]
 forbidden_modules = ["simcopy.kernels.measurement"]
-# o teste do receptor cego alinha a saída aos símbolos enviados para contar os erros
-ignore_imports = ["simcopy.kernels.rx.tests.test_dsp -> simcopy.kernels.measurement.coherent"]
+ignore_imports = [
+    # o teste do receptor cego alinha a saída aos símbolos enviados para contar os erros
+    "simcopy.kernels.rx.tests.test_dsp -> simcopy.kernels.measurement.coherent",
+    # o receptor com os símbolos conhecidos lê os símbolos transmitidos, como a medida
+    "simcopy.components.rx.data_aided -> simcopy.kernels.measurement.data_aided",
+    "simcopy.components.rx.tests.test_data_aided -> simcopy.kernels.measurement.data_aided",
+]

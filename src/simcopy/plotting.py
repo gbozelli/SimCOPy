@@ -345,8 +345,9 @@ def plot_stage(result, stage_id: str, **kw):
 @_styled
 def plot_chain(result, time_window: float | None = 2e-9, channel: int = 0):
     """A cadeia no tempo: um painel por estágio no caminho do canal (bits, sinal elétrico, potência
-    óptica, corrente)."""
-    stages = result.path(channel)
+    óptica, corrente). Os medidores, que não devolvem sinal, ficam de fora."""
+    stages = [s for s in result.path(channel)
+              if isinstance(s.output, (Bits, DigitalSignal, Waveform))]
     fig, axes = plt.subplots(len(stages), 1, figsize=(9, 1.7 * len(stages)), sharex=True)
     axes = np.atleast_1d(axes)
     has_iq = False

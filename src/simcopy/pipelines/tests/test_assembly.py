@@ -84,3 +84,18 @@ def test_assembly_accepts_what_validation_accepts(system, simulation):
     assert [v for v in validate(system, simulation) if v.severity is Severity.ERROR] == []
     pipeline = build(system, simulation, resolve(system, simulation))
     assert len(pipeline) > 0
+
+@pytest.mark.parametrize("system, simulation", list(_accepted()))
+def test_each_channel_maps_and_ends_in_its_meter(system, simulation):
+    pipeline = build(system, simulation, resolve(system, simulation))
+    ids = [sid for sid, _, _ in pipeline]
+    inputs = {sid: i for sid, _, i in pipeline}
+    for c in system.channels:
+        p = f"ch{c.index}"
+        assert inputs[f"{p}.tx.mapper"] == (f"{p}.tx.bits",)
+        assert inputs[f"{p}.tx.driver"] == (f"{p}.tx.mapper",)
+        assert f"{p}.tx.bits" in inputs[f"{p}.measure"]
+        assert ids.index(f"{p}.measure") > max(i for i, sid in enumerate(ids)
+                                               if sid.startswith(f"{p}.rx."))
+        with_dsp = c.kind == "dcs" and c.rx.dsp is not None
+        assert (f"{p}.rx.demapper" in ids) == with_dsp

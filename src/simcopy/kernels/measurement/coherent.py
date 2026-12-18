@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import erfc, erfcinv
 from .q_factor import ber_from_q, level_statistics, q_factor
-from .data_aided import data_aided_receiver
+from .data_aided import timing_and_frequency
 from .information import information_rates
 from ..common.mapping import (BINARY_PER_QUADRATURE, BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY,
                               constellation, decision_components, demap, map_bits, nearest_points)
@@ -90,20 +90,19 @@ def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float
         mi_pol=tuple(float(r[0]) for r in rates), gmi_pol=tuple(float(r[1]) for r in rates),
         phase_slips=int(phase_slips))
 
-def measure_data_aided(signal, bits, modulation: str, samples_per_symbol: int, guard: int, *,
-                       taps: int, phase_window: int, block_length: int):
-    """Medida com o DSP de símbolos conhecidos. `signal` (n_pol, N) já sem dispersão; `bits`
-    (n_pol, n_sym·k). Devolve (medida, símbolos equalizados).
+def measure_data_aided(symbols, signal, bits, modulation: str, samples_per_symbol: int,
+                       guard: int) -> CoherentMeasurement:
+    """Medida dos símbolos do DSP com os símbolos conhecidos (`data_aided_receiver`), já
+    alinhados aos transmitidos e sem as guardas, (n_pol, n − 2·guard). O instante de decisão é
+    refeito no sinal da entrada do DSP, `signal` (n_pol, N), como o receptor o acha.
     """
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
     k_bits = BITS_PER_SYMBOL[modulation]
     a = np.array([map_bits(row, modulation) for row in b])
-    y, delay = data_aided_receiver(signal, a, samples_per_symbol, guard, taps=taps,
-                                   phase_window=phase_window, block_length=block_length)
     first, last = guard, a.shape[1] - guard
-    m = symbol_metrics(y, b[:, first * k_bits:last * k_bits], modulation, gain=1.0, phase=0.0,
-                       delay=delay, first_symbol=first, last_symbol=last)
-    return m, y
+    delay, _ = timing_and_frequency(signal, a, samples_per_symbol, first, last)
+    return symbol_metrics(symbols, b[:, first * k_bits:last * k_bits], modulation, gain=1.0,
+                          phase=0.0, delay=delay, first_symbol=first, last_symbol=last)
 
 # ------------------------------------------------------------------- receptor cego -------------
 SYNC_BLOCK = 128          # simbolos por bloco da correlacao que casa a saida cega com os dados

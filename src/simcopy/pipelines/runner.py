@@ -14,12 +14,11 @@ from ..config.simulation import SimulationConfig
 from ..config.system import SystemConfig
 from ..core.context import SimContext
 from ..core.units import w_to_dbm
-from ..kernels.measurement.imdd import PAMMeasurement, QMeasurement, measure_ook, measure_pam
-from ..kernels.measurement.coherent import (CoherentMeasurement, measure_blind, measure_coherent,
-                                            measure_data_aided)
+from ..kernels.measurement.imdd import PAMMeasurement, QMeasurement
+from ..kernels.measurement.coherent import CoherentMeasurement
 from ..validation.base import Severity, ValidationFailed, Violation
 from ..validation.rules import validate
-from .coherent import build as build_coherent, measured_stage
+from .coherent import build as build_coherent
 from .imdd import build as build_imdd
 
 # Estágio que entrega o sinal medido
@@ -131,38 +130,17 @@ class Result:
                      "n_samples": self.resolved.n_samples, "window": self.resolved.window},
         }
 
-def _measure(system: SystemConfig, resolved: Resolved, stages: list[Stage]):
-    """Métricas e símbolos equalizados por canal."""
-    by_id = {s.id: s.output for s in stages}
-    out, symbols = {}, {}
-    for c, rc in zip(system.channels, resolved.channels):
-        bits = by_id[f"ch{c.index}.tx.bits"]
-        if c.kind == "dcs":
-            current = by_id[f"ch{c.index}.{measured_stage(c)}"]
-            dsp = c.rx.dsp
-            if dsp is None:
-                out[c.index] = measure_coherent(current.samples[0], bits.data[0],
-                                                c.modulation.name, rc.samples_per_symbol,
-                                                guard=rc.edge_guard_symbols)
-            elif dsp.mode == "blind":
-                out[c.index], symbols[c.index] = measure_blind(
-                    current.samples, bits.data, c.modulation.name, guard=rc.edge_guard_symbols)
-            else:
-                out[c.index], symbols[c.index] = measure_data_aided(
-                    current.samples[:c.pol.n_pol], bits.data, c.modulation.name,
-                    rc.samples_per_symbol, guard=rc.edge_guard_symbols,
-                    taps=dsp.equalizer_taps, phase_window=dsp.phase_window,
-                    block_length=dsp.block_length)
-            continue
-        current = by_id[f"ch{c.index}.rx.photodiode"]
-        if c.modulation.bits_per_symbol > 1:          # PAM4
-            out[c.index] = measure_pam(current.samples[0].real, bits.data[0],
-                                       c.modulation.bits_per_symbol, rc.samples_per_symbol,
-                                       guard=rc.edge_guard_symbols)
-            continue
-        out[c.index] = measure_ook(current.samples[0].real, bits.data[0], rc.samples_per_symbol,
-                                   guard=rc.edge_guard_symbols)
-    return out, symbols
+def _collect(system: SystemConfig, stages: list[Stage]):
+    """Métricas (saída do estágio `chN.measure`) e símbolos equalizados (a entrada do
+    demapeador, nos canais com DSP), por canal."""
+    by_id = {s.id: s for s in stages}
+    metrics, symbols = {}, {}
+    for c in system.channels:
+        metrics[c.index] = by_id[f"ch{c.index}.measure"].output
+        demapper = by_id.get(f"ch{c.index}.rx.demapper")
+        if demapper is not None:
+            symbols[c.index] = by_id[demapper.inputs[0]].output.samples
+    return metrics, symbols
 
 def run(system: SystemConfig, simulation: SimulationConfig,
         previous: Result | None = None) -> Result:
@@ -196,7 +174,7 @@ def run(system: SystemConfig, simulation: SimulationConfig,
             recalculated.add(sid)
         outputs[sid] = out
         stages.append(Stage(sid, block, out, dt, reused, inputs))
-    metrics, symbols = _measure(system, resolved, stages)
+    metrics, symbols = _collect(system, stages)
     return Result(system, simulation, resolved, ctx, stages, metrics, violations, symbols)
 
 def run_file(path: str, previous: Result | None = None) -> Result:

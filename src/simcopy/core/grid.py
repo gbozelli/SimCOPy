@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from functools import cached_property
 import numpy as np
 
+def samples_per_symbol(sampling_rate: float, symbol_rate: float) -> int:
+    """Amostras por símbolo de um canal na grade: a razão arredondada, pelo menos 1. Um canal
+    mais rápido que a grade segue até a validação, que o recusa pela regra de Nyquist."""
+    return max(1, int(round(sampling_rate / symbol_rate)))
+
 @dataclass(frozen=True)
 class TimeGrid:
     sampling_rate: float

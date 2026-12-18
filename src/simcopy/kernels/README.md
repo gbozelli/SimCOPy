@@ -1,6 +1,6 @@
 # Kernels
 
-Os kernels são as funções que transformam o sinal. Recebem números e vetores e devolvem números e vetores, sem saber de configuração nem de blocos. Cada seção abaixo diz o que um arquivo calcula, de onde vem cada equação e quais escolhas foram feitas. As pastas seguem o caminho do sinal: transmissor ('tx/'), enlace ('link/'), receptor ('rx/') e medida ('measurement/'). Cada kernel tem o nome da física e fica na pasta do lado que o usa; o que serve a mais de um lado fica em 'common/'; e o que não é bloco (BER, EVM, GMI e o DSP com os símbolos conhecidos) fica em 'measurement/', que nenhum kernel de bloco importa.
+Os kernels são as funções que transformam o sinal. Recebem números e vetores e devolvem números e vetores, sem saber de configuração nem de blocos. Cada seção abaixo diz o que um arquivo calcula, de onde vem cada equação e quais escolhas foram feitas. As pastas seguem o caminho do sinal: transmissor ('tx/'), enlace ('link/'), receptor ('rx/') e medida ('measurement/'). Cada kernel tem o nome da física e fica na pasta do lado que o usa; o que serve a mais de um lado fica em 'common/'; e o que usa os dados transmitidos (BER, EVM, GMI e o DSP com os símbolos conhecidos) fica em 'measurement/', que nenhum kernel de bloco importa. Os blocos que a usam ficam em 'components/measurement/' (os medidores) e em 'components/rx/data_aided.py' (o receptor com os símbolos conhecidos, a única exceção no import-linter).
 
 ## Convenções
 
@@ -536,11 +536,11 @@ Como os pontos formam uma grade, decidir o ponto mais próximo é decidir o nív
 
 ## measurement/
 
-A medida: o que não é bloco, e só roda no fim, com os dados transmitidos.
+A medida: o que precisa dos dados transmitidos. Roda nos medidores, os últimos estágios de cada canal ('components/measurement/'), e no receptor com os símbolos conhecidos.
 
 ### data_aided.py
 
-Cadeia do DSP com os símbolos transmitidos conhecidos, usada pela medida do coerente ('coherent.py').
+Cadeia do DSP com os símbolos transmitidos conhecidos, usada pelo bloco 'components/rx/data_aided.py'. A medida ('coherent.py') usa daqui só o instante e o desvio de frequência, para refazer o alinhamento entre o sinal e os dados.
 
 O instante dos símbolos e o desvio de frequência saem do produto de cada amostra pelo conjugado da amostra um símbolo antes, somado nas polarizações:
 
@@ -600,7 +600,7 @@ com SER a taxa de erro de símbolo e Q_i o fator Q do olho i. Com M = 2, volta a
 Medida do receptor coerente. Há três caminhos:
 
 - sem DSP: uma polarização, só o instante dos símbolos e um ganho complexo,
-- com o DSP de símbolos conhecidos ('data_aided.py'),
+- com o DSP de símbolos conhecidos: os símbolos já chegam equalizados, e a medida refaz o instante no sinal da entrada do DSP ('data_aided.py'),
 - com o DSP cego: os símbolos já chegam prontos, e a medida só os casa com os dados (qual polarização é qual, atraso e giro), como o bloco de sincronização do VPI [16], e conta os saltos de fase.
 
 O simulador conhece os símbolos transmitidos, então o instante dos símbolos sai da correlação entre o sinal recebido e os símbolos transmitidos, procurada na janela inteira. O professor correlaciona com uma sequência de sincronismo no início do quadro [15].

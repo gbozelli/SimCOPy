@@ -1,6 +1,6 @@
 # Components - RX
 
-Blocos do receptor, na ordem do sinal. O IMDD tem só o fotodiodo, e a decisão é feita nos componentes de medição. O coerente possui mais componentes: o oscilador local, híbrida com detecção balanceada, compensação da dispersão, filtro casado, o conversor analógico-digital e o receptor.
+Blocos do receptor, na ordem do sinal. O IMDD tem só o fotodiodo, e a decisão é feita nos componentes de medição. O coerente possui mais componentes: o oscilador local, híbrida com detecção balanceada, compensação da dispersão, filtro casado, o conversor analógico-digital, o receptor (cego ou com os símbolos conhecidos) e o demapeador, que fecha o receptor.
 
 ## photodiode.py
 
@@ -31,7 +31,7 @@ Com uma polarização, só a X do sinal é misturada. Com duas, é o receptor co
 
 ## dsp.py
 
-Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) fica na medida ('kernels/measurement/coherent.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
+Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) é o receptor com os símbolos conhecidos ('data_aided.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
 
 ### Compensação de dispersão
 
@@ -61,7 +61,15 @@ A cadeia de DSP do VPI sem os dados transmitidos [4, seção 12.1, 9]:
 - recuperação do desvio de frequência e da fase pela busca cega de fase,
 - iterações dirigidas por decisão.
 
-O detalhe de cada passo está em 'kernels/README.md', seção dsp [8]. A saída tem um símbolo por amostra, mas ainda não é casada com os dados: a troca de polarizações, o atraso e a ambiguidade de rotação de 90° são resolvidos na medida, como faz o VPI. O desvio de frequência estimado pode ser pedido ao bloco, mas a estimativa refaz a cadeia inteira.
+O detalhe de cada passo está em 'kernels/README.md', seção dsp [8]. A saída tem um símbolo por amostra, mas ainda não é casada com os dados: a troca de polarizações, o atraso e a ambiguidade de rotação de 90° são resolvidos na medida ('measurement/aligner.py'), como faz o VPI. O desvio de frequência estimado pode ser pedido ao bloco, mas a estimativa refaz a cadeia inteira.
+
+## data_aided.py
+
+O receptor com os símbolos transmitidos conhecidos: instante, desvio de frequência, fase da portadora, polarização e equalizador, com os símbolos que saem do mapeador como referência (detalhes em 'kernels/README.md', seção measurement/data_aided.py [8]). Assim a medida vê a física do enlace, sem a convergência de um algoritmo cego no meio. A saída são os símbolos medidos, sem as guardas das bordas, já alinhados aos transmitidos. É o único bloco do receptor que importa de 'kernels/measurement', com uma exceção no import-linter.
+
+## demapper.py
+
+Símbolos para bits, pela decisão do ponto mais próximo da constelação. Fecha o receptor coerente, depois do receptor com os símbolos conhecidos ou do casamento do receptor cego. O IMDD não tem demapeador, porque o limiar de decisão sai da medida.
 
 ## Referências
 

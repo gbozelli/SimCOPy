@@ -3,7 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from ..core.grid import TimeGrid
+from ..core.grid import TimeGrid, samples_per_symbol
 from ..core.signals import SignalGeometry
 from ..core.units import (beta2_from_dispersion, beta3_from_dispersion, gamma_from_n2,
                           effective_length,
@@ -113,9 +113,7 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
     offs = system.channel_offsets()
     chans = []
     for c, offset in zip(system.channels, offs):
-        # Pelo menos 1: um canal mais rápido que a grade (só montando a simulação à mão) segue
-        # até a validação, que o recusa pela regra de Nyquist.
-        sps = max(1, int(round(fs / c.symbol_rate)))
+        sps = samples_per_symbol(fs, c.symbol_rate)
         n_sym = n // sps                         # truncado
         chans.append(ResolvedChannel(
             index=c.index, channel_offset=offset, samples_per_symbol=sps, n_symbols=n_sym,

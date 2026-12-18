@@ -4,11 +4,16 @@ from __future__ import annotations
 from dataclasses import replace
 from ..components.link.power import PowerControl
 from ..components.link.wdm import Demultiplexer
+from ..components.measurement.aligner import TransmittedAligner
+from ..components.measurement.meters import BlindMeter, CoherentMeter, SymbolMeter
 from ..components.rx.adc import ADC, BlindReceiver
 from ..components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
+from ..components.rx.data_aided import DataAidedReceiver
+from ..components.rx.demapper import Demapper
 from ..components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensator, MatchedFilter
 from ..components.tx.bits_source import BitSource
 from ..components.tx.iq_driver import NyquistDriver
+from ..components.tx.mapper import Mapper
 from ..components.tx.iq_modulator import IQModulator
 from ..components.tx.laser import TX_LASER_RNG_ROLE, CWLaser
 from ..config.resolve import Resolved, ResolvedChannel
@@ -20,29 +25,18 @@ from .link import Pipeline, build_mux_and_link, channel_frequency
 
 LO_RNG_ROLE = "lo_laser_phase"
 
-def measured_stage(channel: CoherentChannel) -> str:
-    """Sufixo do id do estagio cuja saida a medida usa: o ultimo do receptor do canal."""
-    dsp = channel.rx.dsp
-    if dsp is None:
-        return "rx.frontend"
-    if dsp.mode == "blind":
-        return "rx.dsp"
-    if dsp.matched_filter and channel.tx.pulse == "root_raised_cosine":
-        return "rx.filter"
-    if dsp.frequency_offset:
-        return "rx.frequency"
-    return "rx.cd" if dsp.cd_compensation else "rx.frontend"
-
 def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
                       system: SystemConfig) -> Pipeline:
-    """Bits -> I(t) + i*Q(t) -> campo optico, em banda base do canal (Waveform.reference_offset = desvio)."""
+    """Bits -> simbolos -> I(t) + i*Q(t) -> campo optico, em banda base do canal
+    (Waveform.reference_offset = desvio)."""
     p = f"ch{channel.index}.tx"
     tx = channel.tx
     pipeline: Pipeline = [
         (f"{p}.bits", BitSource(rc.geometry, channel.seed, id=f"{p}.bits"), ()),
-        (f"{p}.driver", NyquistDriver(channel.symbol_rate, channel.modulation.name, tx.rolloff,
-                                      tx.pulse, channel.index, id=f"{p}.driver"),
-         (f"{p}.bits",)),
+        (f"{p}.mapper", Mapper(channel.modulation.name, channel.symbol_rate, channel.index,
+                               id=f"{p}.mapper"), (f"{p}.bits",)),
+        (f"{p}.driver", NyquistDriver(channel.symbol_rate, tx.rolloff, tx.pulse, channel.index,
+                                      id=f"{p}.driver"), (f"{p}.mapper",)),
         (f"{p}.laser", CWLaser(tx.laser, channel_frequency(system, rc), TX_LASER_RNG_ROLE,
                                channel_offset=rc.channel_offset),
          (f"{p}.driver",)),
@@ -86,7 +80,11 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
                                                         n_pol=channel.pol.n_pol),
                       (signal, f"{p}.lo"))]
     dsp, last = rx.dsp, f"{p}.frontend"
+    tx, name, guard = f"ch{channel.index}.tx", channel.modulation.name, rc.edge_guard_symbols
+    measure = f"ch{channel.index}.measure"
     if dsp is None:
+        pipeline.append((measure, CoherentMeter(name, rc.samples_per_symbol, guard, id=measure),
+                         (last, f"{tx}.bits")))
         return pipeline
     if dsp.cd_compensation:
         beta2_length = sum(f.beta2 * s.fiber.length
@@ -108,10 +106,23 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
         last = f"{p}.filter"
     if dsp.mode == "blind":
         # DSP cego: ADC (2 amostras por simbolo, quantizado) e o receptor cego, que nao usa os
-        # dados. A medida so casa a saida com os dados (kernels/measurement/coherent.py, measure_blind).
-        pipeline.append((f"{p}.adc", ADC(rx.adc, channel.symbol_rate, id=f"{p}.adc"), (last,)))
-        pipeline.append((f"{p}.dsp", BlindReceiver(channel.modulation.name, dsp, id=f"{p}.dsp"),
-                         (f"{p}.adc",)))
+        # dados. O casamento com os dados (polarizacao, atraso, giro) e da medida.
+        pipeline += [
+            (f"{p}.adc", ADC(rx.adc, channel.symbol_rate, id=f"{p}.adc"), (last,)),
+            (f"{p}.dsp", BlindReceiver(name, dsp, id=f"{p}.dsp"), (f"{p}.adc",)),
+            (f"{p}.aligner", TransmittedAligner(name, guard, id=f"{p}.aligner"),
+             (f"{p}.dsp", f"{tx}.mapper")),
+            (f"{p}.demapper", Demapper(name, id=f"{p}.demapper"), (f"{p}.aligner",)),
+            (measure, BlindMeter(name, guard, id=measure), (f"{p}.dsp", f"{tx}.bits")),
+        ]
+        return pipeline
+    pipeline += [
+        (f"{p}.dsp", DataAidedReceiver(rc.samples_per_symbol, guard, dsp, id=f"{p}.dsp"),
+         (last, f"{tx}.mapper")),
+        (f"{p}.demapper", Demapper(name, id=f"{p}.demapper"), (f"{p}.dsp",)),
+        (measure, SymbolMeter(name, rc.samples_per_symbol, guard, id=measure),
+         (f"{p}.dsp", f"{tx}.bits", last)),
+    ]
     return pipeline
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:

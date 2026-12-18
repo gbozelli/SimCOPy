@@ -449,6 +449,7 @@ print(f"maior diferença na variância: {np.max(np.abs(measured / expected - 1))
 # %%
 from simcopy.components.tx.imdd_driver import NRZDriver
 from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser
+from simcopy.components.tx.mapper import Mapper
 from simcopy.config.components import CWLaserConfig, ElectricalFilterConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
@@ -460,7 +461,7 @@ grid = TimeGrid(bit_rate * sps, n_bits * sps)
 ctx = SimContext(grid=grid, root_seed=1)
 geometry = SignalGeometry(n_symbols=n_bits, bits_per_symbol=1, samples_per_symbol=sps, n_pol=1)
 driver = NRZDriver(bit_rate, ElectricalFilterConfig(filter_order=4, bandwidth_factor=1.0), channel_id=0)
-x = driver(Bits(bits[None, :].astype(np.uint8), geometry), ctx)
+x = driver(Mapper("OOK", bit_rate)(Bits(bits[None, :].astype(np.uint8), geometry), ctx), ctx)
 
 direct = DirectModulatedLaser(dataclasses.replace(config, gain_compression=params_eps.gain_compression),
                               f0, bias_ratio=1.2, modulation_ratio=1.8, noise=True)

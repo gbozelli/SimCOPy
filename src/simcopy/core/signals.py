@@ -1,9 +1,9 @@
 """
-Quatro representações do sinal, com dtypes e comprimentos diferentes:
+Três representações do sinal, com dtypes e comprimentos diferentes:
 - Bits: os bits de cada polarização,
-- Symbols: os símbolos de cada polarização (sem uso hoje),
 - Waveform: o sinal amostrado na grade da simulação, elétrico ou óptico,
-- DigitalSignal: o sinal na taxa do DSP, fora da grade, depois do ADC.
+- DigitalSignal: o sinal fora da grade, com taxa própria: os símbolos do transmissor (uma amostra
+  por símbolo, saída do Mapper), a saída do ADC e a do DSP.
 Cada uma guarda uma SignalGeometry com os tamanhos do canal (composição, não herança).
 O campo `domain` do Waveform é só metadado, para conferir a entrada de cada bloco e escolher a
 visualização; ele nunca escolhe a física dentro de uma função.
@@ -63,16 +63,6 @@ class Bits:
             raise SignalError(f"Bits: esperado {expected}, recebido {self.data.shape}")
 
 @dataclass(frozen=True)
-class Symbols:
-    """Símbolos de cada polarização, (n_pol, n_symbols). Sem uso hoje."""
-    data: np.ndarray
-    geometry: SignalGeometry
-    def __post_init__(self):
-        expected = (self.geometry.n_pol, self.geometry.n_symbols)
-        if self.data.shape != expected:
-            raise SignalError(f"Symbols: esperado {expected}, recebido {self.data.shape}")
-
-@dataclass(frozen=True)
 class Waveform:
     """
     Sinal amostrado complexo na grade da simulação, óptico ou elétrico. É o sinal de quase todo
@@ -120,8 +110,9 @@ class Waveform:
 @dataclass(frozen=True)
 class DigitalSignal:
     """
-    O sinal na taxa do DSP: a saída do ADC e a do receptor cego (modo cego do coerente). Fica fora
-    da grade da simulação, com taxa própria, e não tem `reference_offset`: está em banda base.
+    O sinal fora da grade da simulação, com taxa própria: os símbolos do transmissor (saída do
+    Mapper, uma amostra por símbolo), a saída do ADC e a do DSP. Não tem `reference_offset`: está
+    em banda base.
     A quantização é feita pelo bloco ADC, não por um método da classe. `resolution_bits` só
     registra se o sinal já foi quantizado.
     """
