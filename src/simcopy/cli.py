@@ -32,10 +32,11 @@ def _save_json(path: Path, data: dict):
     print(f"gravado: {path}")
 
 def _plottable(result, sid: str) -> bool:
-    """plot_stage serve a estágios com entrada, na grade da simulação (não na taxa do DSP)."""
+    """plot_stage serve a estágios com entrada, na grade da simulação (não na do DSP)."""
     st = result.stage(sid)
     signals = [st.output] + [result.output(i) for i in st.inputs[:1]]
-    return bool(st.inputs) and all(hasattr(s, "grid") or hasattr(s, "data") for s in signals)
+    grid = result.context.grid
+    return bool(st.inputs) and all(hasattr(s, "data") or s.grid == grid for s in signals)
 
 def _save_figures(out: Path, result):
     try:

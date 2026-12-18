@@ -39,7 +39,7 @@ import matplotlib.pyplot as plt
 from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import (H_PLANCK, Q_ELECTRON, db_per_m_to_np_per_m, db_to_lin, dbm_to_w,
                                 lin_to_db, w_to_dbm)
 from simcopy.kernels.link.amplifier import amplify, ase_psd, nsp_from_noise_figure
@@ -327,10 +327,9 @@ plt.show()
 from simcopy.components.link.amplifier import Amplifier
 from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
 
 geometry = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=2)
-x = Waveform(samples=continuous_wave(dbm_to_w(-20)), grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
+x = Signal(samples=continuous_wave(dbm_to_w(-20)), grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
 ctx = SimContext(grid=grid, root_seed=1)
 configs = {"ganho fixo de 20 dB": AmplifierConfig(mode="fixed_gain", gain_db=20, noise_figure_db=5),
            "saída fixa de 0 dBm": AmplifierConfig(mode="target_output_power", output_power=1e-3, noise_figure_db=5)}

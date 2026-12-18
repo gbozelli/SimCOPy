@@ -29,7 +29,7 @@ LO_RNG_ROLE = "lo_laser_phase"
 def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
                       system: SystemConfig) -> Pipeline:
     """Bits -> simbolos -> I(t) + i*Q(t) -> campo optico, em banda base do canal
-    (Waveform.reference_offset = desvio)."""
+    (Signal.reference_offset = desvio)."""
     p = f"ch{channel.index}.tx"
     tx = channel.tx
     pipeline: Pipeline = [

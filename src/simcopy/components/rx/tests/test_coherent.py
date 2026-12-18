@@ -5,8 +5,7 @@ import pytest
 from simcopy.components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
 from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 RS = 32e9
 FS = 256e9
@@ -18,8 +17,8 @@ def field(x, y=None, channel_id=0, domain=Domain.OPTICAL):
     x = np.broadcast_to(np.asarray(x, dtype=complex), (N,))
     y = np.zeros(N, dtype=complex) if y is None else np.broadcast_to(np.asarray(y, dtype=complex), (N,))
     g = SignalGeometry(n_symbols=N // 8, bits_per_symbol=2, samples_per_symbol=8, n_pol=2)
-    return Waveform(samples=np.array([x, y]), grid=TimeGrid(FS, N), domain=domain, geometry=g,
-                    reference_offset=75e9, channel_id=channel_id)
+    return Signal(samples=np.array([x, y]), grid=TimeGrid(FS, N), domain=domain, geometry=g,
+                  reference_offset=75e9, channel_id=channel_id)
 
 
 def laser(power=1e-3, linewidth_seed=0):
@@ -146,7 +145,7 @@ def test_domains_are_checked(swap, n_pol):
 @pytest.mark.parametrize("responsivity", [0.8, 1.0])
 def test_polarization_diversity_needs_two_polarizations(signal, responsivity):
     s = field(signal)
-    one = Waveform(samples=s.samples[:1], grid=s.grid, domain=s.domain, geometry=s.geometry)
+    one = Signal(samples=s.samples[:1], grid=s.grid, domain=s.domain, geometry=s.geometry)
     pd = PhotodiodeConfig(responsivity=responsivity, shot_noise=False, thermal_noise_density=0.0)
     with pytest.raises(SignalError, match="diversidade"):
         CoherentFrontEnd(pd, RS, n_pol=2, id="rx.frontend")([one, field(0.03)], context())

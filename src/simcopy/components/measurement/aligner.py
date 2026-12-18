@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
 from ...core.context import SimContext
-from ...core.signals import DigitalSignal, SignalError
+from ...core.signal import Signal, SignalError
 from ...kernels.measurement.coherent import align_to_transmitted
 
 @dataclass(frozen=True)
@@ -18,7 +18,7 @@ class TransmittedAligner:
     id: str = "rx.aligner"
     output_unit: ClassVar[str] = "adimensional"
 
-    def __call__(self, xs, ctx: SimContext) -> DigitalSignal:
+    def __call__(self, xs, ctx: SimContext) -> Signal:
         if not isinstance(xs, (list, tuple)) or len(xs) != 2:
             raise SignalError(f"{self.id}: espera duas entradas, os simbolos recebidos e os "
                               f"transmitidos.")
@@ -29,7 +29,7 @@ class TransmittedAligner:
             raise SignalError(f"{self.id}: guarda de {self.guard} simbolos por borda nao deixa "
                               f"simbolos ({n} na janela).")
         y = y[:, self.guard:n - self.guard]
-        return DigitalSignal(samples=y, symbol_rate=received.symbol_rate,
-                             geometry=replace(sent.geometry, n_symbols=y.shape[1]),
-                             resolution_bits=received.resolution_bits,
-                             channel_id=received.channel_id)
+        return Signal.at_rate(samples=y, symbol_rate=received.symbol_rate,
+                              geometry=replace(sent.geometry, n_symbols=y.shape[1]),
+                              resolution_bits=received.resolution_bits,
+                              channel_id=received.channel_id)

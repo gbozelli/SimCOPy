@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
+from simcopy.core.signal import Signal
 from simcopy.pipelines.runner import run, with_value
 from simcopy.validation.base import Severity
 
@@ -111,3 +112,21 @@ def test_other_root_seed_changes_noise_but_not_bits(name, root_seed):
     received = [s.id for s in base.stages if s.id.endswith(("rx.photodiode", "rx.frontend"))]
     assert all(not np.array_equal(other.output(sid).samples, base.output(sid).samples)
                for sid in received)
+
+
+@pytest.mark.parametrize("name", list(examples()))
+def test_each_signal_knows_its_grid_and_symbol_rate(name):
+    r = result(name)
+    rates = {c.index: c.symbol_rate for c in r.system.channels}
+    for s in r.stages:
+        x = s.output
+        if not isinstance(x, Signal):
+            continue
+        if x.grid != r.context.grid:
+            assert x.grid.sampling_rate == pytest.approx(x.samples_per_symbol * x.symbol_rate)
+        if x.channel_id is not None and x.symbol_rate is not None:
+            assert x.symbol_rate == rates[x.channel_id]
+        channel, _, rest = s.id.partition(".")
+        if rest.startswith("tx."):
+            assert x.symbol_rate == rates[int(channel[2:])]
+

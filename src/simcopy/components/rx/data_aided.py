@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 from ...config.components import DSPConfig
 from ...core.context import SimContext
-from ...core.signals import DigitalSignal, Domain, SignalError
+from ...core.signal import Domain, Signal, SignalError
 from ...kernels.measurement.data_aided import data_aided_receiver
 
 @dataclass(frozen=True)
@@ -22,19 +22,19 @@ class DataAidedReceiver:
     id: str = "rx.dsp"
     output_unit: ClassVar[str] = "adimensional"
 
-    def __call__(self, xs, ctx: SimContext) -> DigitalSignal:
+    def __call__(self, xs, ctx: SimContext) -> Signal:
         if not isinstance(xs, (list, tuple)) or len(xs) != 2:
             raise SignalError(f"{self.id}: espera duas entradas, o sinal e os simbolos "
                               f"transmitidos.")
         signal, sent = xs
         signal.require(Domain.ELECTRICAL, self.id)
-        if not isinstance(sent, DigitalSignal) or sent.samples_per_symbol != 1:
+        if not isinstance(sent, Signal) or sent.samples_per_symbol != 1:
             raise SignalError(f"{self.id}: a segunda entrada sao os simbolos transmitidos, um por "
                               f"amostra (tx.mapper).")
         d = self.dsp
         y, _ = data_aided_receiver(signal.samples[:sent.n_pol], sent.samples,
                                    self.samples_per_symbol, self.guard, taps=d.equalizer_taps,
                                    phase_window=d.phase_window, block_length=d.block_length)
-        return DigitalSignal(samples=y, symbol_rate=sent.symbol_rate,
-                             geometry=replace(sent.geometry, n_symbols=y.shape[1]),
-                             channel_id=signal.channel_id)
+        return Signal.at_rate(samples=y, symbol_rate=sent.symbol_rate,
+                              geometry=replace(sent.geometry, n_symbols=y.shape[1]),
+                              channel_id=signal.channel_id)

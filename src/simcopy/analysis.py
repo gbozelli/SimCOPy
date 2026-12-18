@@ -1,13 +1,13 @@
 """Vistas de um sinal para gráficos e telas: arrays, nunca figuras."""
 from __future__ import annotations
 import numpy as np
-from .core.signals import Waveform
+from .core.signal import Signal
 
-def optical_power(w: Waveform) -> np.ndarray:
+def optical_power(w: Signal) -> np.ndarray:
     """Potência óptica instantânea [W], somando as polarizações."""
     return np.sum(np.abs(w.samples) ** 2, axis=0)
 
-def chirp(w: Waveform, floor: float = 0.02) -> np.ndarray:
+def chirp(w: Signal, floor: float = 0.02) -> np.ndarray:
     """Desvio de frequência óptica [Hz] da polarização com mais potência, −(1/2π)·dφ/dt. Onde
     P < floor·P_max a fase não é definida e o valor é nan."""
     k = int(np.argmax(np.mean(np.abs(w.samples) ** 2, axis=1)))
@@ -24,7 +24,7 @@ def _smooth(s: np.ndarray, df: float, resolution: float | None) -> np.ndarray:
     k = int(round(resolution / df))
     return np.convolve(s, np.ones(k) / k, mode="same")
 
-def optical_spectrum(w: Waveform, resolution: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+def optical_spectrum(w: Signal, resolution: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(frequência óptica relativa [Hz], densidade [W/Hz]) em ordem crescente, somando as
     polarizações, com janela de Hann. Positivo = azul. `resolution` [Hz]: média móvel do espectro
     (None = resolução da grade, fs/N)."""
@@ -36,7 +36,7 @@ def optical_spectrum(w: Waveform, resolution: float | None = None) -> tuple[np.n
     order = np.argsort(f)
     return f[order], _smooth(s[order], w.grid.sampling_rate / n, resolution)
 
-def electrical_spectrum(w: Waveform, resolution: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+def electrical_spectrum(w: Signal, resolution: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(frequência >= 0 [Hz], densidade unilateral [unidade²/Hz]) da parte real, sem o nível
     médio, com janela de Hann. `resolution` como em optical_spectrum."""
     x = w.samples[0].real

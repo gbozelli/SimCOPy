@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.measurement.aligner import TransmittedAligner
 from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, InformationMeter,
                                                   OOKMeter, PAMMeter, SymbolMeter)
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, DigitalSignal, Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Bits, Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL, map_bits, pam_drive_levels
 from simcopy.kernels.measurement.coherent import (measure_blind, measure_coherent,
                                                   measure_data_aided, normalized_symbols)
@@ -25,14 +24,14 @@ def bits(k, n_pol=1, seed=0):
 def waveform(rows, sps):
     g = SignalGeometry(n_symbols=N_SYM, bits_per_symbol=1, samples_per_symbol=sps,
                        n_pol=rows.shape[0])
-    return Waveform(samples=rows.astype(complex), grid=TimeGrid(RS * sps, rows.shape[1]),
-                    domain=Domain.ELECTRICAL, geometry=g)
+    return Signal(samples=rows.astype(complex), grid=TimeGrid(RS * sps, rows.shape[1]),
+                  domain=Domain.ELECTRICAL, geometry=g)
 
 
 def digital(rows):
     g = SignalGeometry(n_symbols=rows.shape[1], bits_per_symbol=2, samples_per_symbol=1,
                        n_pol=rows.shape[0])
-    return DigitalSignal(samples=np.asarray(rows, dtype=complex), symbol_rate=RS, geometry=g)
+    return Signal.at_rate(samples=np.asarray(rows, dtype=complex), symbol_rate=RS, geometry=g)
 
 
 def noise(shape, scale, seed):

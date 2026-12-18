@@ -5,8 +5,7 @@ from simcopy.components.link.fiber import PMD_MIN_STEPS, Fiber, fiber_kernel_par
 from simcopy.config.resolve import resolve_fiber
 from simcopy.config.link import BirefringenceConfig, FiberConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 FREQUENCY = 193.1e12
 FS = 64e9
@@ -21,9 +20,9 @@ def waveform(power=1e-3, n_pol=2, seed=0, domain=Domain.OPTICAL, reference_offse
     s *= np.sqrt(power / np.sum(np.mean(np.abs(s) ** 2, axis=1)))
     geometry = SignalGeometry(n_symbols=N // 16, bits_per_symbol=1, samples_per_symbol=16,
                               n_pol=n_pol)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry,
-                    reference_offset=reference_offset,
-                    channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry,
+                  reference_offset=reference_offset,
+                  channel_id=channel_id)
 
 
 def context(seed=1):

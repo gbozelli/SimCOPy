@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.rx.data_aided import DataAidedReceiver
 from simcopy.components.tx.mapper import Mapper
 from simcopy.config.components import DSPConfig
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Bits, Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL
 from simcopy.kernels.measurement.data_aided import data_aided_receiver
 
@@ -21,8 +20,8 @@ def setup(modulation, n_pol, sps, seed=0):
     rng = np.random.default_rng(seed + 1)
     rows = np.repeat(sent.samples, sps, axis=1) * np.exp(0.4j)
     rows = rows + 0.02 * (rng.standard_normal(rows.shape) + 1j * rng.standard_normal(rows.shape))
-    signal = Waveform(samples=rows, grid=TimeGrid(RS * sps, N_SYM * sps), domain=Domain.ELECTRICAL,
-                      geometry=g, channel_id=1)
+    signal = Signal(samples=rows, grid=TimeGrid(RS * sps, N_SYM * sps), domain=Domain.ELECTRICAL,
+                    geometry=g, channel_id=1)
     return signal, sent
 
 

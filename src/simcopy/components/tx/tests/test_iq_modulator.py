@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.tx.iq_modulator import IQModulator
 from simcopy.config.components import IQImpairments, IQMZMConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 FS = 256e9
 N = 512
@@ -19,15 +18,15 @@ def geometry(n_pol):
 def carrier(power=1e-3, phase=0.3, domain=Domain.OPTICAL):
     s = np.zeros((2, N), dtype=complex)
     s[0] = np.sqrt(power) * np.exp(1j * phase)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(1),
-                    reference_offset=75e9,
-                    channel_id=1)
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(1),
+                  reference_offset=75e9,
+                  channel_id=1)
 
 
 def drive(n_pol=1, seed=0, scale=1.0, domain=Domain.ELECTRICAL):
     rng = np.random.default_rng(seed)
     s = scale * (rng.uniform(-1, 1, (n_pol, N)) + 1j * rng.uniform(-1, 1, (n_pol, N)))
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(n_pol))
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(n_pol))
 
 
 def context():
@@ -83,8 +82,8 @@ def test_skew_delays_the_in_phase_arm(skew, seed):
     c = carrier(phase=0.0)
     t = np.arange(N) / FS
     s = np.sin(2 * np.pi * 4 * FS / N * t)
-    d = Waveform(samples=(s + 1j * s)[None, :] * 0.5, grid=TimeGrid(FS, N), domain=Domain.ELECTRICAL,
-                 geometry=geometry(1))
+    d = Signal(samples=(s + 1j * s)[None, :] * 0.5, grid=TimeGrid(FS, N), domain=Domain.ELECTRICAL,
+               geometry=geometry(1))
     y = IQModulator(IDEAL, IQImpairments(skew=skew), drive_depth=1.0, predistortion=True)([c, d], context()).samples[0] / np.sqrt(1e-3)
     delayed = 0.5 * np.sin(2 * np.pi * 4 * FS / N * (t - skew))
     assert y.real == pytest.approx(0.5 * delayed, abs=1e-9)

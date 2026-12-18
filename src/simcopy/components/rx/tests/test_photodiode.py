@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.rx.photodiode import Photodiode
 from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.core.units import Q_ELECTRON
 from simcopy.kernels.common.filters import lowpass_response, noise_bandwidth
 
@@ -19,7 +18,7 @@ def optical(power, n_pol=2, channel_id=0, domain=Domain.OPTICAL):
     s = np.zeros((n_pol, N), dtype=complex)
     s[0] = np.sqrt(power)
     g = SignalGeometry(n_symbols=N // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=1)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=g, channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=g, channel_id=channel_id)
 
 
 def context(seed=1):

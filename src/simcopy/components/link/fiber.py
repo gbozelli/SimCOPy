@@ -11,7 +11,7 @@ from typing import ClassVar
 from ...config.resolve import ResolvedFiber, resolve_fiber
 from ...config.link import FiberConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, Waveform
+from ...core.signal import Domain, Signal
 from ...kernels.link.fiber.ssfm import FiberKernelParams, propagate
 
 # Com PMD, a fibra é dividida, no mínimo, por esse numero de passos
@@ -40,7 +40,7 @@ class Fiber:
     def params(self) -> FiberKernelParams:
         return fiber_kernel_params(self.fiber, resolve_fiber(self.fiber, self.frequency))
 
-    def _pmd(self, x: Waveform, ctx: SimContext):
+    def _pmd(self, x: Signal, ctx: SimContext):
         """
         Gerador aleatório da PMD.
         Com PMD: um gerador de números aleatórios e o passo máximo do SSFM.
@@ -55,14 +55,14 @@ class Fiber:
             return ctx.rng_for(self.id, "pmd"), min(self.max_step, p.length / PMD_MIN_STEPS)
         return None, self.max_step
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.OPTICAL, self.id)
         rng, max_step = self._pmd(x, ctx)
         return x.with_samples(propagate(x.samples, x.grid.omega, self.params, rng,
                                         max_step=max_step, max_phase_deg=self.max_phase_deg,
                                         local_error=self.local_error))
 
-    def along(self, x: Waveform, ctx: SimContext, positions) -> list[Waveform]:
+    def along(self, x: Signal, ctx: SimContext, positions) -> list[Signal]:
         """
         O sinal em cada ponto de positions [m] numa única propagação.
         Serve para ver a evolução ao longo do sinal sem propagar de novo a cada posição.

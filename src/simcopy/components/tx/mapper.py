@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
-from ...core.signals import Bits, DigitalSignal, SignalError
+from ...core.signal import Bits, Signal, SignalError
 from ...kernels.common.mapping import (BITS_PER_SYMBOL, PAM_BITS_PER_SYMBOL, map_bits,
                                        pam_drive_levels)
 
@@ -12,7 +12,7 @@ FORMATS = {**PAM_BITS_PER_SYMBOL, **BITS_PER_SYMBOL}
 
 @dataclass(frozen=True)
 class Mapper:
-    """Bits -> símbolos, um `DigitalSignal` a uma amostra por símbolo, uma linha por polarização.
+    """Bits -> símbolos, um `Signal` a uma amostra por símbolo, uma linha por polarização.
     No IMDD (OOK, PAM4), os níveis do PAM entre 0 e 1; no coerente, os pontos da constelação. Os
     dois pelo código de Gray ('kernels/common/mapping.py').
     """
@@ -22,7 +22,7 @@ class Mapper:
     id: str = "tx.mapper"
     output_unit: ClassVar[str] = "adimensional"
 
-    def __call__(self, bits: Bits, ctx: SimContext) -> DigitalSignal:
+    def __call__(self, bits: Bits, ctx: SimContext) -> Signal:
         g = bits.geometry
         if self.modulation not in FORMATS:
             raise SignalError(f"{self.id}: formato {self.modulation!r} sem mapeamento; "
@@ -35,5 +35,5 @@ class Mapper:
             rows = [pam_drive_levels(row, k) for row in bits.data]
         else:
             rows = [map_bits(row, self.modulation) for row in bits.data]
-        return DigitalSignal(samples=np.array(rows, dtype=complex), symbol_rate=self.symbol_rate,
-                             geometry=replace(g, samples_per_symbol=1), channel_id=self.channel_id)
+        return Signal.at_rate(samples=np.array(rows, dtype=complex), symbol_rate=self.symbol_rate,
+                              geometry=replace(g, samples_per_symbol=1), channel_id=self.channel_id)

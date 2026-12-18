@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError
 
 @dataclass(frozen=True)
 class PowerControl:
@@ -14,7 +14,7 @@ class PowerControl:
     id: str = "tx.power"
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.OPTICAL, self.id)
         if x.power <= 0.0:
             raise SignalError(f"{self.id}: potencia de entrada nula; nao ha o que escalar.")

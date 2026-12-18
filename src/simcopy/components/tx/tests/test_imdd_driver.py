@@ -6,8 +6,7 @@ from simcopy.components.tx.imdd_driver import NRZDriver
 from simcopy.components.tx.mapper import Mapper
 from simcopy.config.components import ElectricalFilterConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, DigitalSignal, Domain, SignalError, SignalGeometry
+from simcopy.core.signal import Bits, Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 RS = 10e9
 FORMAT = {1: "OOK", 2: "PAM4"}
@@ -89,6 +88,6 @@ def test_refuses_two_polarizations(bits_per_symbol, channel_id):
 def test_refuses_samples_instead_of_symbols(sps, bits_per_symbol):
     g = SignalGeometry(n_symbols=8, bits_per_symbol=bits_per_symbol, samples_per_symbol=sps,
                        n_pol=1)
-    x = DigitalSignal(samples=np.zeros((1, 8 * sps), dtype=complex), symbol_rate=RS, geometry=g)
+    x = Signal.at_rate(samples=np.zeros((1, 8 * sps), dtype=complex), symbol_rate=RS, geometry=g)
     with pytest.raises(SignalError, match="tx.mapper"):
         NRZDriver(RS)(x, context(64))

@@ -5,8 +5,7 @@ from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser, rate_equa
 from simcopy.config.resolve import resolve_rate_equation_laser
 from simcopy.config.components import CWLaserConfig, RateEquationLaserConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.core.units import facet_power
 from simcopy.kernels.tx.laser.rate_equations import steady_state
 
@@ -28,8 +27,8 @@ def electrical(values, channel_id=0, n=None, domain=Domain.ELECTRICAL):
     n = values.size if n is None else n
     s = np.broadcast_to(values, (n,)).astype(complex)[None, :]
     g = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=1)
-    return Waveform(samples=s, grid=TimeGrid(FS, n), domain=domain, geometry=g,
-                    channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(FS, n), domain=domain, geometry=g,
+                  channel_id=channel_id)
 
 
 def context(seed=1, n=1024):

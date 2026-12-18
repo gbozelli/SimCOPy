@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.tx.mapper import Mapper
-from simcopy.core.signals import Bits, SignalError, SignalGeometry
+from simcopy.core.signal import Bits, SignalError, SignalGeometry
 from simcopy.kernels.common.mapping import map_bits, pam_drive_levels
 
 RS = 32e9

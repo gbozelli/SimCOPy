@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 from ...config.components import ADCConfig, DSPConfig
 from ...core.context import SimContext
-from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError
 from ...kernels.rx.adc import sample_and_quantize
 from ...kernels.rx.dsp import blind_receiver
 
@@ -17,7 +17,7 @@ class ADC:
     id: str = "rx.adc"
     output_unit: ClassVar[str] = "A"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> DigitalSignal:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         g = x.geometry
         if g.samples_per_symbol % self.adc.samples_per_symbol:
@@ -26,10 +26,10 @@ class ADC:
         decimation = g.samples_per_symbol // self.adc.samples_per_symbol
         samples = sample_and_quantize(x.samples[:g.n_pol], decimation, self.adc.resolution_bits,
                                       self.adc.full_scale_rms, self.sampling_offset % decimation)
-        return DigitalSignal(samples=samples, symbol_rate=self.symbol_rate,
-                             geometry=replace(g, samples_per_symbol=self.adc.samples_per_symbol),
-                             resolution_bits=self.adc.resolution_bits or None,
-                             channel_id=x.channel_id)
+        return Signal.at_rate(samples=samples, symbol_rate=self.symbol_rate,
+                              geometry=replace(g, samples_per_symbol=self.adc.samples_per_symbol),
+                              resolution_bits=self.adc.resolution_bits or None,
+                              channel_id=x.channel_id)
 
 @dataclass(frozen=True)
 class BlindReceiver:
@@ -40,18 +40,18 @@ class BlindReceiver:
     id: str = "rx.dsp"
     output_unit: ClassVar[str] = "adimensional"
 
-    def frequency_offset(self, x: DigitalSignal) -> float:
+    def frequency_offset(self, x: Signal) -> float:
         """Desvio de frequência estimado [Hz]. Refaz a cadeia inteira: para ter também os
         símbolos, use `symbols_and_offset`."""
         return self._run(x)[1] * x.symbol_rate
 
-    def symbols_and_offset(self, x: DigitalSignal) -> tuple[DigitalSignal, float]:
+    def symbols_and_offset(self, x: Signal) -> tuple[Signal, float]:
         """Os símbolos (a saída do bloco) e o desvio de frequência estimado [Hz], numa passada
         só pela cadeia."""
         symbols, offset = self._run(x)
         return self._output(x, symbols), offset * x.symbol_rate
 
-    def _run(self, x: DigitalSignal):
+    def _run(self, x: Signal):
         if x.samples_per_symbol != 2:
             raise SignalError(f"{self.id}: o equalizador fracionario pede 2 amostras por simbolo; "
                               f"chegaram {x.samples_per_symbol} (rx.adc.samples_per_symbol).")
@@ -61,11 +61,11 @@ class BlindReceiver:
                               dd_iterations=d.dd_iterations, test_angles=d.test_angles,
                               window=d.phase_window, stokes=d.stokes_demux)
 
-    def __call__(self, x: DigitalSignal, ctx: SimContext) -> DigitalSignal:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         return self._output(x, self._run(x)[0])
 
     @staticmethod
-    def _output(x: DigitalSignal, symbols) -> DigitalSignal:
-        return DigitalSignal(samples=symbols, symbol_rate=x.symbol_rate,
-                             geometry=replace(x.geometry, samples_per_symbol=1),
-                             resolution_bits=x.resolution_bits, channel_id=x.channel_id)
+    def _output(x: Signal, symbols) -> Signal:
+        return Signal.at_rate(samples=symbols, symbol_rate=x.symbol_rate,
+                              geometry=replace(x.geometry, samples_per_symbol=1),
+                              resolution_bits=x.resolution_bits, channel_id=x.channel_id)

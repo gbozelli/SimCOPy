@@ -2,8 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.analysis import chirp, electrical_spectrum, eye, optical_power, optical_spectrum
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 
 FS = 64e9
 N = 4096
@@ -13,7 +12,7 @@ def waveform(rows, domain=Domain.OPTICAL):
     rows = np.atleast_2d(np.asarray(rows, dtype=complex))
     g = SignalGeometry(n_symbols=N // 16, bits_per_symbol=1, samples_per_symbol=16,
                        n_pol=rows.shape[0])
-    return Waveform(samples=rows, grid=TimeGrid(FS, N), domain=domain, geometry=g)
+    return Signal(samples=rows, grid=TimeGrid(FS, N), domain=domain, geometry=g)
 
 
 def tone(power, shift):
