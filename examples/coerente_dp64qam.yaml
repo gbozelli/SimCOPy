@@ -18,7 +18,7 @@ system:
       launch_power_dbm: -20.0           # potencia na entrada do receptor (nao ha enlace)
       tx:
         laser: {power: 1.0e-3, linewidth: 100.0e3}
-        mzm: {vpi: 5.0, vbias: 5.0, insertion_loss_db: 6.0, extinction_ratio_db: 40.0}
+        mzm: {insertion_loss_db: 6.0, extinction_ratio_db: 40.0}
         rolloff: 0.18
         pulse: root_raised_cosine
         drive_depth: 0.45

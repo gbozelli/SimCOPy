@@ -66,7 +66,6 @@ Regras de canais e enlace:
 - IMDDPowerBelowBrillouin (aviso): no IMDD, a potência por canal que entra numa fibra longa passa do limiar do Brillouin, efeito que o simulador não tem.
 
 Regras do canal coerente:
-- CoherentNeedsCarrierRecovery (aviso): sem DSP no receptor, a portadora não é recuperada, e um oscilador local livre ou com desvio de frequência faz a constelação girar,
-- CoherentMZMAtNull (erro): cada MZM do modulador IQ precisa estar no nulo (vbias = vpi).
+- CoherentNeedsCarrierRecovery (aviso): sem DSP no receptor, a portadora não é recuperada, e um oscilador local livre ou com desvio de frequência faz a constelação girar.
 
 Obs: algumas combinações ainda são recusadas só na montagem dos blocos, em 'pipelines/', e não aqui (por exemplo, canais IMDD e coerentes no mesmo sistema, ou vários canais IMDD sem filtro óptico no receptor). Nesses casos, 'simcopy validate' não acusa nada, e o erro só aparece ao rodar a simulação.

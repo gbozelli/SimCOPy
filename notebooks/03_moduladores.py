@@ -311,7 +311,7 @@ print("QPSK:", np.round(qpsk, 3))
 # %%
 from simcopy.components.tx.iq_modulator import IQModulator
 from simcopy.components.tx.modulator import ExternalModulator
-from simcopy.config.system import MZMConfig
+from simcopy.config.system import IQMZMConfig, MZMConfig
 
 ctx = SimContext(grid=grid, root_seed=1)
 laser = CWLaserConfig(power=power, linewidth=500e3)
@@ -325,7 +325,7 @@ print(f"ExternalModulator: diferença = {np.max(np.abs(output.samples[0] - ook(v
 # 16QAM, com pré-distorção
 rng = np.random.default_rng(5)
 drive = nrz(rng.choice(levels, bits.size)) + 1j * nrz(rng.choice(levels, bits.size))
-ideal = MZMConfig(vpi=v_pi, vbias=v_pi, insertion_loss_db=0.0, extinction_ratio_db=np.inf)
+ideal = IQMZMConfig(insertion_loss_db=0.0, extinction_ratio_db=np.inf)   # sempre no nulo
 source = CWLaser(laser, f0)(electrical(drive), ctx)
 output = IQModulator(ideal)([source, electrical(drive)], ctx)
 print(f"IQModulator: diferença = {np.max(np.abs(output.samples[0] - light * drive / 2)) / np.sqrt(power):.1e}")

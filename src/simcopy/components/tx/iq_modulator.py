@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
-from ...config.system import IQImpairments, MZMConfig
+from ...config.system import IQImpairments, IQMZMConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...kernels.filters import apply_response, lowpass_response
@@ -14,8 +14,10 @@ from .modulator import arm_amplitudes
 class IQModulator:
     """[portadora óptica, sinal elétrico I + i·Q] -> campo óptico (2, N). Com duas linhas no
     sinal elétrico, a portadora é dividida entre dois moduladores IQ, X e Y.
+
+    As tensões são normalizadas por V_π: cada MZM fica no nulo, e `drive_depth` é a excursão.
     """
-    mzm: MZMConfig
+    mzm: IQMZMConfig
     iq: IQImpairments = IQImpairments()
     drive_depth: float = 1.0
     predistortion: bool = True
@@ -23,11 +25,11 @@ class IQModulator:
     output_unit: ClassVar[str] = "sqrt(W)"
 
     def arm_voltage(self, s: np.ndarray) -> np.ndarray:
-        """Tensão por braço [V] para o sinal real s de uma quadratura."""
+        """Tensão por braço, em unidades de V_π, para o sinal real s de uma quadratura."""
         if self.predistortion:
             limit = 1.0 / self.drive_depth
-            return arcsin_predistortion(np.clip(s, -limit, limit), self.mzm.vpi, self.drive_depth)
-        return 0.5 * self.mzm.vpi * self.drive_depth * s
+            return arcsin_predistortion(np.clip(s, -limit, limit), 1.0, self.drive_depth)
+        return 0.5 * self.drive_depth * s
 
     def __call__(self, xs, ctx: SimContext) -> Waveform:
         if not isinstance(xs, (list, tuple)) or len(xs) != 2:
@@ -53,4 +55,4 @@ class IQModulator:
         a1, a2 = arm_amplitudes(m.insertion_loss_db, m.extinction_ratio_db)
         theta = 0.5 * np.pi + np.deg2rad(self.iq.phase_imbalance_deg)
         q_gain = 10.0 ** (self.iq.gain_imbalance_db / 20.0)
-        return iq_field(carrier, v_i, v_q, m.vpi, m.vpi, theta, a1, a2, q_gain)
+        return iq_field(carrier, v_i, v_q, 1.0, 1.0, theta, a1, a2, q_gain)

@@ -2,14 +2,14 @@ import numpy as np
 import pytest
 
 from simcopy.components.tx.iq_modulator import IQModulator
-from simcopy.config.system import IQImpairments, MZMConfig
+from simcopy.config.system import IQImpairments, IQMZMConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
 
 FS = 256e9
 N = 512
-IDEAL = MZMConfig(vpi=5.0, vbias=5.0, insertion_loss_db=0.0, extinction_ratio_db=np.inf)
+IDEAL = IQMZMConfig(insertion_loss_db=0.0, extinction_ratio_db=np.inf)
 
 
 def geometry(n_pol):

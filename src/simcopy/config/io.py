@@ -8,7 +8,7 @@ from .system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
                      BirefringenceConfig, AmplifierConfig, CoherentChannel,
                      IMDDChannel, CoherentTransmitter, CoherentReceiver, DSPConfig,
                      IMDDTransmitter, IMDDReceiver, DirectModulation,
-                     ExternalModulation, CWLaserConfig, MZMConfig, IQImpairments,
+                     ExternalModulation, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
                      PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
                      ElectricalFilterConfig, OpticalFilterConfig, MuxConfig, Pol,
                      DCS_FORMATS, IMDD_FORMATS,
@@ -76,6 +76,18 @@ def _laser(d):
 def _mzm(d):
     return MZMConfig(**(d or {}))
 
+def _iq_mzm(d, where: str) -> IQMZMConfig:
+    d = d or {}
+    bias = sorted({"vpi", "vbias"} & set(d))
+    if bias:
+        two = len(bias) == 2
+        raise ConfigError(f"{where}: {' e '.join(repr(k) for k in bias)} "
+                          f"{'não se aplicam' if two else 'não se aplica'} ao coerente. Causa: "
+                          f"cada MZM do modulador IQ trabalha sempre no nulo, e o acionamento é "
+                          f"tx.drive_depth. {'Tire as duas chaves' if two else 'Tire a chave'}.")
+    _only(d, {"insertion_loss_db", "extinction_ratio_db", "s21_bandwidth", "s21_order"}, where)
+    return IQMZMConfig(**d)
+
 def _pd(d):
     return PhotodiodeConfig(**(d or {}))
 
@@ -139,7 +151,7 @@ def _coherent(channel: dict) -> CoherentChannel:
         modulation=DCS_FORMATS[channel["modulation"]], pol=Pol[channel.get("pol", "DP")],
         launch_power=_power(channel, "launch_power"),
 
-        tx=CoherentTransmitter(laser=_laser(tx.get("laser")), mzm=_mzm(tx.get("mzm")),
+        tx=CoherentTransmitter(laser=_laser(tx.get("laser")), mzm=_iq_mzm(tx.get("mzm"), f"canal {channel.get('index')}: tx.mzm"),
                                iq=IQImpairments(**(tx.get("iq") or {})),
                                **{k: tx[k] for k in ("rolloff", "drive_depth", "predistortion",
                                                      "pulse") if k in tx}),

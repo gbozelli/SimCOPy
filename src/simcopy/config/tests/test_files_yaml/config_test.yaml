@@ -18,7 +18,7 @@ system:
       launch_power_dbm: 3.0
       tx:
         laser: {power: 2.0e-3, linewidth: 100.0e3}
-        mzm: {vpi: 4.0, vbias: 2.0, insertion_loss_db: 5.0, extinction_ratio_db: 25.0}
+        mzm: {insertion_loss_db: 5.0, extinction_ratio_db: 25.0, s21_bandwidth: 30.0e9, s21_order: 4}
         iq: {phase_imbalance_deg: 5.0, skew: 1.0e-12, gain_imbalance_db: 0.5}
         rolloff: 0.25
         drive_depth: 0.8

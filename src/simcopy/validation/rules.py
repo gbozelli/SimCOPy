@@ -163,25 +163,6 @@ def coherent_needs_carrier_recovery(system, simulation, res):
                 "Para o homodino ideal: rx.lo_source = 'tx_laser' e rx.lo_frequency_offset = 0."))
     return v
 
-def coherent_mzm_at_null(system, simulation, res):
-    """
-    No coerente cada MZM do modulador em quadratura trabalha no nulo. 
-    `vbias` continua sendo um parametro com esse significado, e esta regra exige vbias = vpi 
-    (duvida 10, opcao a, respostade 2026-11-16). 
-    O padrao de MZMConfig, vbias = vpi/2, e a quadratura do IMDD.
-    """
-    v = []
-    for c in system.channels:
-        if c.kind != "dcs":
-            continue
-        m = c.tx.mzm
-        if abs(m.vbias - m.vpi) > 1e-9 * abs(m.vpi):
-            v.append(Violation("CoherentMZMAtNull", Severity.ERROR,
-                f"Canal {c.index}: tx.mzm.vbias = {m.vbias:g} V e tx.mzm.vpi = {m.vpi:g} V. No "
-                f"coerente cada MZM trabalha no nulo, em que o campo e bipolar.",
-                f"tx.mzm.vbias = {m.vpi:g} (igual a vpi)."))
-    return v
-
 SBS_THRESHOLD = 5e-3          # W
 SBS_LONG_FIBER = 10e3         # m
 
@@ -220,7 +201,7 @@ def imdd_power_below_brillouin(system, simulation, res):
 ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
        dsp_rate_divides_simulation_rate, edge_guard_fits_window, channel_seeds_are_distinct,
-       coherent_needs_carrier_recovery, coherent_mzm_at_null, imdd_power_below_brillouin)
+       coherent_needs_carrier_recovery, imdd_power_below_brillouin)
 
 def validate(system: SystemConfig, simulation: SimulationConfig, raise_on_error=False):
     res = resolve(system, simulation)

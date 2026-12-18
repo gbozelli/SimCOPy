@@ -6,18 +6,17 @@ from simcopy.config.resolve import resolve
 from simcopy.config.simulation import SimulationConfig
 from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
                                    AmplifierConfig, CoherentChannel, CoherentTransmitter,
-                                   CoherentReceiver, DSPConfig, ADCConfig, MZMConfig,
-                                   IMDDChannel, IMDDTransmitter, ExternalModulation)
+                                   CoherentReceiver, DSPConfig, ADCConfig,
+                                   IMDDChannel)
 from simcopy.validation import rules
 from simcopy.validation.base import Severity, Violation, ValidationFailed
 
 EXAMPLES = Path(__file__).parents[4] / "examples"
-NULL = MZMConfig(vpi=5.0, vbias=5.0)
 
 
-def _coh(i, rate=32e9, rolloff=0.18, mzm=NULL, adc_sps=2, dsp=DSPConfig(), **rx):
+def _coh(i, rate=32e9, rolloff=0.18, adc_sps=2, dsp=DSPConfig(), **rx):
     return CoherentChannel(index=i, symbol_rate=rate, seed=i,
-                           tx=CoherentTransmitter(mzm=mzm, rolloff=rolloff),
+                           tx=CoherentTransmitter(rolloff=rolloff),
                            rx=CoherentReceiver(adc=ADCConfig(samples_per_symbol=adc_sps),
                                                dsp=dsp, **rx))
 
@@ -200,25 +199,6 @@ def test_coherent_needs_carrier_recovery(lo_source, lo_offset, dsp, indices):
     assert {v.severity for v in out} <= {Severity.WARNING}
     assert _indices(out) == indices
 
-@pytest.mark.parametrize("vpi, vbias, indices", [
-    (5.0, 5.0, []),
-    (3.14, 3.14, []),
-    (5.0, 2.5, [0]),
-    (4.0, 5.0, [0]),
-])
-def test_coherent_mzm_at_null(vpi, vbias, indices):
-    s = _sys(_coh(0, mzm=MZMConfig(vpi=vpi, vbias=vbias)))
-    out = _run(rules.coherent_mzm_at_null, s, _sim(32e9))
-    assert {v.severity for v in out} <= {Severity.ERROR}
-    assert _indices(out) == indices
-
-@pytest.mark.parametrize("vpi, vbias", [(5.0, 2.5), (5.0, 5.0), (3.14, 1.57)])
-def test_coherent_mzm_at_null_ignores_imdd(vpi, vbias):
-    tx = IMDDTransmitter(frontend=ExternalModulation(mzm=MZMConfig(vpi=vpi, vbias=vbias)))
-    s = _sys(_imdd(0, tx=tx))
-    assert _run(rules.coherent_mzm_at_null, s, _sim(10e9)) == []
-
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 22: padrão do MZM é a quadratura")
 @pytest.mark.parametrize("rate", [32e9, 59.84e9])
 def test_default_coherent_channel_has_no_errors(rate):
     s = _sys(CoherentChannel(index=0, symbol_rate=rate, seed=0,
@@ -270,18 +250,18 @@ def test_examples_are_valid(file):
 
 @pytest.mark.parametrize("n_symbols", [256, 512])
 def test_validate_collects_every_violation(n_symbols):
-    s = _sys(_coh(0, mzm=MZMConfig()), replace(_coh(1), seed=0), spacing=75e9)
+    s = _sys(_coh(0, adc_sps=3), replace(_coh(1), seed=0), spacing=75e9)
     found = {v.validator for v in rules.validate(s, _sim(32e9, 16, n_symbols))}
-    assert {"CoherentMZMAtNull", "ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
+    assert {"DSPRateDividesSimulationRate", "ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
 
-@pytest.mark.parametrize("vbias, raises", [(2.5, True), (5.0, False)])
-def test_validate_raise_on_error(vbias, raises):
-    s = _sys(_coh(0, mzm=MZMConfig(vpi=5.0, vbias=vbias)))
+@pytest.mark.parametrize("adc_sps, raises", [(3, True), (5, True), (2, False), (4, False)])
+def test_validate_raise_on_error(adc_sps, raises):
+    s = _sys(_coh(0, adc_sps=adc_sps))
     sim = _sim(32e9, 16, 512)
     if raises:
         with pytest.raises(ValidationFailed) as e:
             rules.validate(s, sim, raise_on_error=True)
-        assert "CoherentMZMAtNull" in {v.validator for v in e.value.violations}
+        assert "DSPRateDividesSimulationRate" in {v.validator for v in e.value.violations}
     else:
         out = rules.validate(s, sim, raise_on_error=True)
         assert {v.validator for v in out} == {"WindowFitsSymbols"}

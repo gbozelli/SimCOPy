@@ -69,6 +69,15 @@ class MZMConfig:
     s21_order: int = 3                   # Bessel (decisao M5)
 
 @dataclass(frozen=True)
+class IQMZMConfig:
+    """MZM de cada braço do modulador IQ. Sem `vpi` nem `vbias`: cada MZM trabalha sempre no
+    nulo, e a excursão é dada por `CoherentTransmitter.drive_depth`, em unidades de V_π."""
+    insertion_loss_db: float = 6.0
+    extinction_ratio_db: float = 30.0
+    s21_bandwidth: float | None = None   # Hz, None = banda infinita
+    s21_order: int = 3                   # Bessel
+
+@dataclass(frozen=True)
 class IQImpairments:
     phase_imbalance_deg: float = 0.0
     skew: float = 0.0                    # s, atraso de I em relacao a Q
@@ -146,7 +155,7 @@ class IMDDReceiver:
 @dataclass(frozen=True)
 class CoherentTransmitter:
     laser: CWLaserConfig = field(default_factory=CWLaserConfig)
-    mzm: MZMConfig = field(default_factory=MZMConfig)
+    mzm: IQMZMConfig = field(default_factory=IQMZMConfig)
     iq: IQImpairments = field(default_factory=IQImpairments)
     rolloff: float = 0.18
     drive_depth: float = 1.0

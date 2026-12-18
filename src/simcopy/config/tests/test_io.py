@@ -127,10 +127,10 @@ def test_laser_refuses_power_twice(power, power_dbm):
     ("launch_power", dbm_to_w(3.0)),
     ("tx.laser.power", 2e-3),
     ("tx.laser.linewidth", 100e3),
-    ("tx.mzm.vpi", 4.0),
-    ("tx.mzm.vbias", 2.0),
     ("tx.mzm.insertion_loss_db", 5.0),
     ("tx.mzm.extinction_ratio_db", 25.0),
+    ("tx.mzm.s21_bandwidth", 30e9),
+    ("tx.mzm.s21_order", 4),
     ("tx.iq.phase_imbalance_deg", 5.0),
     ("tx.iq.skew", 1e-12),
     ("tx.iq.gain_imbalance_db", 0.5),
@@ -296,6 +296,10 @@ def test_system_refuses_invalid(tmp_path, path, value, message):
     ({"rx": {"dsp": {"taps": 7}}}, r"\['taps'\]"),
     ({"rx": {"dsp": {"mode": "adaptive"}}}, "mode"),
     ({"tx": {"drive_depth": 1.5}}, "drive_depth"),
+    ({"tx": {"mzm": {"vpi": 5.0, "vbias": 5.0}}}, "'vbias' e 'vpi' não se aplicam ao coerente"),
+    ({"tx": {"mzm": {"vbias": 2.5}}}, "'vbias' não se aplica ao coerente"),
+    ({"tx": {"mzm": {"vpi": 5.0, "insertion_loss_db": 0.0}}}, "'vpi' não se aplica ao coerente"),
+    ({"tx": {"mzm": {"loss_db": 6.0}}}, r"canal 0: tx.mzm: chave\(s\) desconhecida\(s\) \['loss_db'\]"),
 ])
 def test_coherent_refuses_invalid(tmp_path, channel, message):
     base = {"index": 0, "kind": "dcs", "modulation": "16QAM", "symbol_rate": 59.84e9, "seed": 0}

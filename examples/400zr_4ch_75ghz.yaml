@@ -8,7 +8,7 @@
 defaults:
   dcs_tx: &dcs_tx
     laser: {power: 1.0e-3, linewidth: 500.0e3}
-    mzm:   {vpi: 5.0, vbias: 5.0, insertion_loss_db: 6.0, extinction_ratio_db: 30.0,
+    mzm:   {insertion_loss_db: 6.0, extinction_ratio_db: 30.0,
             s21_bandwidth: 40.0e9, s21_order: 3}
     # PhaseShift = -90+5 do VPI: 85 graus entre os bracos, que no simcopy e -5 (com +5 seriam
     # 95). O sinal saiu da comparacao dos dados do VPI com e sem os 5 graus (duvida 64,
