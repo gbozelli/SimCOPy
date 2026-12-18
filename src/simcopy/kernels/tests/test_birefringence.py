@@ -38,6 +38,8 @@ def _signal(n, seed):
     ([0, 0, 0, -1], 1j * SZ),
     ([1, 1, 0, 0], (I2 - 1j * SX) / np.sqrt(2)),
     ([1, 2, 2, 4], (I2 - 1j * (2 * SX + 2 * SY + 4 * SZ)) / 5),
+    ([-1, 0, 0, 0], -I2),
+    ([-2, 0, 0, 0], -I2),
 ])
 def test_random_su2_formula(g, expected):
     assert random_su2(_FixedNormal(g)) == pytest.approx(expected, abs=1e-15)

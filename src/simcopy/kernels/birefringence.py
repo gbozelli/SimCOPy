@@ -18,17 +18,13 @@ def random_su2(rng: np.random.Generator) -> np.ndarray:
     """
     g = rng.standard_normal(4)
     g /= np.linalg.norm(g)
-    ct, a = g[0], g[1:]
-    na = np.linalg.norm(a)
-    if na == 0.0:
-        return np.eye(2, dtype=complex)
-    st = np.sqrt(max(0.0, 1.0 - ct * ct))
-    a = a / na
-    return (np.eye(2, dtype=complex) * ct
-            - 1j * st * (a[0] * _SX + a[1] * _SY + a[2] * _SZ))
+    return np.eye(2, dtype=complex) * g[0] - 1j * (g[1] * _SX + g[2] * _SY + g[3] * _SZ)
 
 def sections_crossed(z0: float, z1: float, correlation_length: float) -> int:
-    """Número de fronteiras de seção cruzadas no intervalo [z0, z1)."""
+    """
+    Número de fronteiras de seção (múltiplos de L_c) no intervalo (z0, z1], mais a
+    fronteira em z = 0 quando z0 = 0. Com L_c <= 0, toda chamada conta uma fronteira.
+    """
     if correlation_length <= 0:
         return 1
     n = int(np.floor(z1 / correlation_length)) - int(np.floor(z0 / correlation_length))

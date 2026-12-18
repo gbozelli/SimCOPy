@@ -280,7 +280,6 @@ def test_vector_without_y_matches_scalar(length, gamma, seed):
     assert vector[0] == pytest.approx(scalar[0], abs=1e-12)
     assert vector[1] == pytest.approx(np.zeros(256), abs=1e-12)
 
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 30: gira com pmd_coefficient = 0")
 @pytest.mark.parametrize("seed", [0, 1])
 def test_zero_pmd_ignores_rng(seed):
     _, omega = _axes(256, 1e12)

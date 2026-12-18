@@ -31,21 +31,20 @@ def _linear_half(Ax, Ay, omega, beta2, alpha_np, dz, dtau=0.0, beta3=0.0):
     Ax_f, Ay_f = bir.apply_dgd_freq(Ax_f, Ay_f, omega, dtau)
     return np.fft.ifft(Ax_f), np.fft.ifft(Ay_f)
 
-def propagate(A, omega, p: FiberKernelParams, rng=None,
+def propagate(field, omega, p: FiberKernelParams, rng=None,
               max_step=5e3, max_phase_deg=0.5, min_step=1.0, positions=None):
-    # podemos renomear A
     """
-    A: (n_pol, N) complexo. 
+    field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
 
     positions: distâncias em ordem crescente, de 0 a p.length
     O passo é encurtado para cair em cada posição, então a sequencia de passos 
     (e o sorteio da PMD) nao e a mesma de uma chamada sem `positions`.
     """
-    A = np.array(A, dtype=complex, copy=True)
-    vec = A.shape[0] == 2
-    Ax = A[0]
-    Ay = A[1] if vec else None
+    field = np.array(field, dtype=complex, copy=True)
+    vec = field.shape[0] == 2
+    Ax = field[0]
+    Ay = field[1] if vec else None
     pending, snapshots = [], []
     if positions is not None:
         pending = [float(v) for v in positions]
@@ -53,7 +52,7 @@ def propagate(A, omega, p: FiberKernelParams, rng=None,
                 (pending and (pending[0] < 0.0 or pending[-1] > p.length + 1e-9)):
             raise ValueError("positions: use distancias crescentes entre 0 e o comprimento da fibra")
         while pending and pending[0] <= 1e-9:          # posição 0 é o campo de entrada
-            snapshots.append(A.copy())
+            snapshots.append(field.copy())
             pending.pop(0)
     nl_factor = MANAKOV_FACTOR if p.manakov else 1.0
     max_phase = np.deg2rad(max_phase_deg)
@@ -82,7 +81,7 @@ def propagate(A, omega, p: FiberKernelParams, rng=None,
 
         Ax, Ay = _linear_half(Ax, Ay, omega, p.beta2, p.alpha_np, dz, 0.0, p.beta3)
 
-        if vec and rng is not None and p.pmd_coefficient >= 0:
+        if vec and rng is not None and p.pmd_coefficient > 0:
             if bir.sections_crossed(z, z + dz, p.correlation_length) > 0:
                 Ax, Ay = bir.apply_rotation(Ax, Ay, bir.random_su2(rng))
         z += dz
