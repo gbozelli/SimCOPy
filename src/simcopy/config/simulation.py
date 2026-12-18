@@ -17,6 +17,7 @@ class SimulationConfig:
     broadening_margin: float = 1.2  # multiplica a borda da grade WDM
     shot_noise: bool = True
     thermal_noise: bool = True
+    mutual_information: bool = True  # MI e GMI dos canais coerentes ('chN.information')
 
     def __post_init__(self):
         if self.ssfm_local_error is not None and self.ssfm_local_error <= 0:

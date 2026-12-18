@@ -79,6 +79,7 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - 'Seed' da raiz
 - Margem da banda
 - Presença (ou não) do ruído
+- Cálculo (ou não) da MI e da GMI nos canais coerentes ('mutual_information')
 - Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
 - Margem da banda se simulação
 

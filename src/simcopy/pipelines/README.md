@@ -68,12 +68,12 @@ bits -> mapeador -> acionamento de Nyquist -> laser CW -> modulador IQ -> (contr
 N canais -> mux -> enlace (booster, fibras, amplificadores)
 (filtro do canal) -> oscilador local -> híbrida de 90° + detecção balanceada
 com DSP:   compensação de dispersão -> (desvio de frequência) -> (filtro casado)
-sem DSP:   medidor
-DSP cego:  ADC -> receptor cego -> alinhamento aos dados -> demapeador -> medidor
-conhecidos: receptor com os símbolos conhecidos -> demapeador -> medidor
+sem DSP:   (MI e GMI) -> medidor
+DSP cego:  ADC -> receptor cego -> alinhamento aos dados -> demapeador -> (MI e GMI) -> medidor
+conhecidos: receptor com os símbolos conhecidos -> demapeador -> (MI e GMI) -> medidor
 ```
 
-Os ids novos são 'chN.tx.mapper', 'chN.rx.dsp', 'chN.rx.aligner', 'chN.rx.demapper' e 'chN.measure'. O medidor é sempre o último estágio do canal, e as métricas do resultado são a saída dele. Os símbolos do resultado são a entrada do demapeador.
+Os ids novos são 'chN.tx.mapper', 'chN.rx.dsp', 'chN.rx.aligner', 'chN.rx.demapper', 'chN.information' e 'chN.measure'. O medidor é sempre o último estágio do canal, e as métricas do resultado são a saída dele. Os símbolos do resultado são a entrada do demapeador. A MI e a GMI ('chN.information') só existem com a chave `mutual_information` da simulação (ligada por padrão): ficam em `Result.information`, e o JSON as junta às métricas do canal.
 
 O laser CW é um estágio próprio. O modulador recebe a portadora e o sinal elétrico, e o oscilador local travado no laser do transmissor recebe a mesma saída do laser. O laser só usa a entrada para saber a grade e o canal. O oscilador local livre é outro laser CW, com o seu próprio ruído de fase.
 Com mais de um canal, o mux leva cada canal para a sua posição, e cada receptor começa pelo filtro óptico do seu canal. O oscilador local fica na frequência do canal mais o desvio pedido na configuração.

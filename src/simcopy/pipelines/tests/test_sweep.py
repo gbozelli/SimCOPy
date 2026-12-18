@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from simcopy.config.io import load
-from simcopy.pipelines.runner import sweep, with_value
+from simcopy.pipelines.runner import run, sweep, with_value
 
 EXAMPLES = Path(__file__).resolve().parents[4] / "examples"
 
@@ -47,3 +47,27 @@ def test_more_processes_than_points(processes):
     system, simulation = _small("imdd_ook_mzm.yaml", 512)
     s = sweep(system, simulation, "link.spans[0].fiber.length", [10e3], processes=processes)
     assert np.isfinite(s.metric("q")).all()
+
+
+@pytest.mark.parametrize("name", ["coerente_qpsk.yaml", "coerente_dp16qam.yaml"])
+@pytest.mark.parametrize("on", [True, False])
+def test_information_goes_with_the_key(name, on):
+    system, simulation = _small(name, 1024)
+    simulation = dataclasses.replace(simulation, mutual_information=on)
+    r = run(system, simulation)
+    metrics = r.to_dict()["metrics"]["0"]
+    assert ("gmi" in metrics) == ("MI =" in r.summary()) == (0 in r.information) == on
+    if on:
+        assert {k: metrics[k] for k in ("mi", "gmi", "mi_pol", "gmi_pol")} == \
+            dataclasses.asdict(r.information[0])
+
+
+@pytest.mark.parametrize("processes", [1, 2])
+@pytest.mark.parametrize("name", ["gmi", "mi"])
+def test_sweep_reads_information_fields(processes, name):
+    system, simulation = _small("coerente_qpsk.yaml", 512)
+    s = sweep(system, simulation, "channels[0].launch_power", [1e-5, 1e-4],
+              processes=processes, keep_results=True)
+    expected = [getattr(r.information[0], name) for r in s.results]
+    assert s.metric(name) == pytest.approx(expected, abs=0)
+    assert [p["0"][name] for p in s.to_dict()["metrics"]] == pytest.approx(expected, abs=0)

@@ -60,3 +60,4 @@ simulation:
   broadening_margin: 1.5
   shot_noise: false
   thermal_noise: false
+  mutual_information: false

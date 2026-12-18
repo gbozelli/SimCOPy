@@ -4,9 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 from ...core.context import SimContext
-from ...core.signals import SignalError
+from ...core.signals import DigitalSignal, SignalError
+from ...kernels.common.mapping import BITS_PER_SYMBOL
 from ...kernels.measurement.coherent import (CoherentMeasurement, measure_blind, measure_coherent,
-                                             measure_data_aided)
+                                             measure_data_aided, normalized_symbols)
+from ...kernels.measurement.information import InformationMeasurement, measure_information
 from ...kernels.measurement.imdd import PAMMeasurement, QMeasurement, measure_ook, measure_pam
 
 def _inputs(xs, n: int, who: str, what: str):
@@ -84,3 +86,31 @@ class BlindMeter:
     def __call__(self, xs, ctx: SimContext) -> CoherentMeasurement:
         symbols, bits = _inputs(xs, 2, self.id, "os simbolos do receptor cego e os bits")
         return measure_blind(symbols.samples, bits.data, self.modulation, self.guard)[0]
+
+@dataclass(frozen=True)
+class InformationMeter:
+    """[símbolos ou corrente, bits] -> InformationMeasurement (MI e GMI). Os símbolos (saída do
+    rx.dsp com os símbolos conhecidos, ou do rx.aligner no modo cego) já chegam alinhados e sem os
+    `guard` símbolos de cada borda. Sem DSP, a corrente I + i·Q é amostrada e normalizada como no
+    CoherentMeter. Só existe com a chave `mutual_information` da simulação."""
+    modulation: str
+    samples_per_symbol: int
+    guard: int
+    id: str = "information"
+    output_unit: ClassVar[str | None] = None
+
+    def __call__(self, xs, ctx: SimContext) -> InformationMeasurement:
+        received, bits = _inputs(xs, 2, self.id,
+                                 "os simbolos (ou a corrente) e os bits transmitidos")
+        if not isinstance(received, DigitalSignal):
+            y, b, *_ = normalized_symbols(received.samples[0], bits.data[0], self.modulation,
+                                          self.samples_per_symbol, self.guard)
+            return measure_information(y, b, self.modulation)
+        k = BITS_PER_SYMBOL[self.modulation]
+        first, last = self.guard, bits.data.shape[1] // k - self.guard
+        if received.samples.shape[1] != last - first:
+            raise SignalError(f"{self.id}: espera os simbolos alinhados sem as guardas "
+                              f"({last - first} por polarizacao), recebeu "
+                              f"{received.samples.shape[1]}.")
+        return measure_information(received.samples, bits.data[:received.n_pol, first * k:last * k],
+                                   self.modulation)

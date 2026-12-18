@@ -2,13 +2,14 @@ import numpy as np
 import pytest
 
 from simcopy.components.measurement.aligner import TransmittedAligner
-from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, OOKMeter, PAMMeter,
-                                                  SymbolMeter)
+from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, InformationMeter,
+                                                  OOKMeter, PAMMeter, SymbolMeter)
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Bits, DigitalSignal, Domain, SignalError, SignalGeometry, Waveform
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL, map_bits, pam_drive_levels
 from simcopy.kernels.measurement.coherent import (measure_blind, measure_coherent,
-                                                  measure_data_aided)
+                                                  measure_data_aided, normalized_symbols)
+from simcopy.kernels.measurement.information import measure_information
 from simcopy.kernels.measurement.imdd import measure_ook, measure_pam
 
 RS = 10e9
@@ -107,8 +108,43 @@ def test_aligner_gives_the_symbols_the_blind_meter_measures(modulation, n_pol, g
 
 @pytest.mark.parametrize("meter, n", [(OOKMeter(8, 0), 2), (PAMMeter(2, 8, 0), 2),
                                       (CoherentMeter("QPSK", 8, 0), 2),
-                                      (SymbolMeter("QPSK", 2, 0), 3), (BlindMeter("QPSK", 0), 2)])
+                                      (SymbolMeter("QPSK", 2, 0), 3), (BlindMeter("QPSK", 0), 2),
+                                      (InformationMeter("QPSK", 2, 0), 2)])
 @pytest.mark.parametrize("given", [1, 4])
 def test_meters_refuse_the_wrong_number_of_inputs(meter, n, given):
     with pytest.raises(SignalError, match=f"espera {n} entradas"):
         meter([None] * given, None)
+
+
+@pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("guard", [0, 16])
+def test_information_meter_on_aligned_symbols(modulation, n_pol, guard):
+    k = BITS_PER_SYMBOL[modulation]
+    b = bits(k, n_pol)
+    a = np.array([map_bits(row, modulation) for row in b.data])
+    y = a[:, guard:N_SYM - guard] + noise((n_pol, N_SYM - 2 * guard), 0.05, 7)
+    m = InformationMeter(modulation, 2, guard)([digital(y), b], None)
+    assert m == measure_information(y, b.data[:, guard * k:(N_SYM - guard) * k], modulation)
+    assert len(m.mi_pol) == len(m.gmi_pol) == n_pol
+
+
+@pytest.mark.parametrize("modulation", ["BPSK", "QPSK", "16QAM"])
+@pytest.mark.parametrize("sps", [2, 4])
+@pytest.mark.parametrize("guard", [0, 16])
+def test_information_meter_samples_the_current_without_dsp(modulation, sps, guard):
+    b = bits(BITS_PER_SYMBOL[modulation])
+    signal = np.repeat(map_bits(b.data[0], modulation), sps)[None, :]
+    signal = signal * np.exp(0.3j) + noise(signal.shape, 0.03, 8)
+    y, b_m, *_ = normalized_symbols(signal[0], b.data[0], modulation, sps, guard)
+    m = InformationMeter(modulation, sps, guard)([waveform(signal, sps), b], None)
+    assert m == measure_information(y, b_m, modulation)
+
+
+@pytest.mark.parametrize("guard", [0, 16])
+@pytest.mark.parametrize("missing", [1, 5])
+def test_information_meter_refuses_a_wrong_number_of_symbols(guard, missing):
+    b = bits(2)
+    a = map_bits(b.data[0], "QPSK")[None, :N_SYM - 2 * guard - missing]
+    with pytest.raises(SignalError, match="sem as guardas"):
+        InformationMeter("QPSK", 2, guard)([digital(a), b], None)

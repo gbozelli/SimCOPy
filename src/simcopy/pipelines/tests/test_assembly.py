@@ -1,3 +1,4 @@
+import dataclasses
 from pathlib import Path
 import pytest
 from simcopy.config.io import load
@@ -99,3 +100,20 @@ def test_each_channel_maps_and_ends_in_its_meter(system, simulation):
                                                if sid.startswith(f"{p}.rx."))
         with_dsp = c.kind == "dcs" and c.rx.dsp is not None
         assert (f"{p}.rx.demapper" in ids) == with_dsp
+
+@pytest.mark.parametrize("system, simulation", list(_accepted()))
+@pytest.mark.parametrize("on", [True, False])
+def test_information_stage_follows_the_key(system, simulation, on):
+    simulation = dataclasses.replace(simulation, mutual_information=on)
+    pipeline = build(system, simulation, resolve(system, simulation))
+    ids = [sid for sid, _, _ in pipeline]
+    inputs = {sid: i for sid, _, i in pipeline}
+    for c in system.channels:
+        p = f"ch{c.index}"
+        assert (f"{p}.information" in ids) == (on and c.kind == "dcs")
+        if f"{p}.information" in ids:
+            assert ids.index(f"{p}.information") == ids.index(f"{p}.measure") - 1
+            assert inputs[f"{p}.information"][1] == f"{p}.tx.bits"
+            source = inputs[f"{p}.information"][0]
+            if c.rx.dsp is not None:
+                assert source == inputs[f"{p}.rx.demapper"][0]

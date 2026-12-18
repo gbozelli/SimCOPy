@@ -269,5 +269,5 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         samples_per_symbol=sim["samples_per_symbol"], n_symbols=sim["n_symbols"],
         **_pick(sim, ("root_seed", "force_power_of_two", "ssfm_max_step",
                       "ssfm_max_phase_change_deg", "ssfm_local_error", "broadening_margin",
-                      "shot_noise", "thermal_noise")))
+                      "shot_noise", "thermal_noise", "mutual_information")))
     return system, simulation

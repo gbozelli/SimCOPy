@@ -625,7 +625,7 @@ No BPSK e no QPSK, cada bit é uma decisão entre dois níveis simétricos, numa
 \mathrm{BER} = \frac{4}{k}\left(1 - \frac{1}{\sqrt{M}}\right)\frac{1}{2}\mathrm{erfc}\sqrt{\frac{3\,\mathrm{SNR}}{2(M - 1)}}, \qquad k = \log_2 M
 ```
 
-com M o número de pontos e k os bits por símbolo. No 16QAM, ela é (3/8)·erfc(√(SNR/10)), a mesma do ajuste em 'memory/reference/vpi/ajuste_abc.py'. O Q informado é o que daria essa BER pela fórmula do OOK. MI e GMI vêm de 'information.py', por polarização.
+com M o número de pontos e k os bits por símbolo. No 16QAM, ela é (3/8)·erfc(√(SNR/10)), a mesma do ajuste em 'memory/reference/vpi/ajuste_abc.py'. O Q informado é o que daria essa BER pela fórmula do OOK. MI e GMI ficam fora dessa medida, em 'information.py'.
 
 #### Casamento da saída cega com os dados
 
@@ -651,6 +651,8 @@ L_{ni} = \ln\sum_{j:\,b_i(c_j) = 0} e^{-|y_n - c_j|^2/\sigma^2} - \ln\sum_{j:\,b
 com b_ni o bit i transmitido no símbolo n e L_ni a razão de verossimilhança desse bit: positiva quando o símbolo recebido indica 0, negativa quando indica 1. Se σ² não for dado, ele é medido como a média de |y − x|². As somas de exponenciais são feitas em escala logarítmica e em blocos de símbolos, para não estourar os números nem a memória.
 
 A MI é a taxa possível decodificando símbolo a símbolo, e a GMI decodificando bit a bit, que é o que os códigos usados em sistemas ópticos fazem. Sempre GMI ≤ MI ≤ k. No BPSK e no QPSK, em que cada bit é uma decisão independente, as duas são iguais. A GMI depende de como os bits são atribuídos aos pontos, que aqui é o Gray de 'mapping.py'.
+
+A conta é feita por polarização, com os símbolos já alinhados aos transmitidos, num medidor próprio, o estágio 'chN.information' (bloco `InformationMeter`). A chave `mutual_information` da simulação liga ou desliga esse estágio. Sem DSP, os símbolos são amostrados e normalizados como na medida sem DSP de 'coherent.py' (`normalized_symbols`).
 
 O ruído real não é gaussiano (desbalanço IQ, vazamento de portadora, não linearidade da fibra). Então os valores são os que um decodificador que supõe ruído gaussiano alcançaria com esse sinal, e não a capacidade do canal.
 

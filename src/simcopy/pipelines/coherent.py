@@ -5,7 +5,8 @@ from dataclasses import replace
 from ..components.link.power import PowerControl
 from ..components.link.wdm import Demultiplexer
 from ..components.measurement.aligner import TransmittedAligner
-from ..components.measurement.meters import BlindMeter, CoherentMeter, SymbolMeter
+from ..components.measurement.meters import (BlindMeter, CoherentMeter, InformationMeter,
+                                             SymbolMeter)
 from ..components.rx.adc import ADC, BlindReceiver
 from ..components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
 from ..components.rx.data_aided import DataAidedReceiver
@@ -82,7 +83,9 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
     dsp, last = rx.dsp, f"{p}.frontend"
     tx, name, guard = f"ch{channel.index}.tx", channel.modulation.name, rc.edge_guard_symbols
     measure = f"ch{channel.index}.measure"
+    information = _information(simulation, channel, rc)
     if dsp is None:
+        pipeline += information(last)
         pipeline.append((measure, CoherentMeter(name, rc.samples_per_symbol, guard, id=measure),
                          (last, f"{tx}.bits")))
         return pipeline
@@ -113,6 +116,7 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
             (f"{p}.aligner", TransmittedAligner(name, guard, id=f"{p}.aligner"),
              (f"{p}.dsp", f"{tx}.mapper")),
             (f"{p}.demapper", Demapper(name, id=f"{p}.demapper"), (f"{p}.aligner",)),
+            *information(f"{p}.aligner"),
             (measure, BlindMeter(name, guard, id=measure), (f"{p}.dsp", f"{tx}.bits")),
         ]
         return pipeline
@@ -120,10 +124,23 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
         (f"{p}.dsp", DataAidedReceiver(rc.samples_per_symbol, guard, dsp, id=f"{p}.dsp"),
          (last, f"{tx}.mapper")),
         (f"{p}.demapper", Demapper(name, id=f"{p}.demapper"), (f"{p}.dsp",)),
+        *information(f"{p}.dsp"),
         (measure, SymbolMeter(name, rc.samples_per_symbol, guard, id=measure),
          (f"{p}.dsp", f"{tx}.bits", last)),
     ]
     return pipeline
+
+def _information(simulation: SimulationConfig, channel, rc):
+    """Estágio da MI e da GMI ('chN.information'), antes do medidor do canal, a partir dos
+    símbolos alinhados (ou da corrente, sem DSP). Vazio se a simulação não pedir."""
+    sid = f"ch{channel.index}.information"
+    meter = InformationMeter(channel.modulation.name, rc.samples_per_symbol,
+                             rc.edge_guard_symbols, id=sid)
+    def stages(source: str) -> list:
+        if not simulation.mutual_information:
+            return []
+        return [(sid, meter, (source, f"ch{channel.index}.tx.bits"))]
+    return stages
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:
     """Transmissores -> (mux) -> enlace -> receptores, na ordem de execucao."""

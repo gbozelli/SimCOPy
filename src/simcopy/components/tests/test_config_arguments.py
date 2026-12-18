@@ -3,8 +3,8 @@ import pytest
 from simcopy.components.link.amplifier import Amplifier
 from simcopy.components.link.fiber import Fiber
 from simcopy.components.measurement.aligner import TransmittedAligner
-from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, OOKMeter, PAMMeter,
-                                                  SymbolMeter)
+from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, InformationMeter,
+                                                  OOKMeter, PAMMeter, SymbolMeter)
 from simcopy.components.rx.adc import BlindReceiver
 from simcopy.components.rx.coherent import CoherentFrontEnd
 from simcopy.components.rx.data_aided import DataAidedReceiver
@@ -40,6 +40,7 @@ FROM_CONFIG = [
     (CoherentMeter, ("modulation", "samples_per_symbol", "guard")),
     (SymbolMeter, ("modulation", "samples_per_symbol", "guard")),
     (BlindMeter, ("modulation", "guard")),
+    (InformationMeter, ("modulation", "samples_per_symbol", "guard")),
     (BlindReceiver, ("modulation", "dsp")),
     (propagate, ("p", "max_step", "max_phase_deg")),
     (receiver_noise, ("shot",)),

@@ -16,6 +16,7 @@ from ..core.context import SimContext
 from ..core.units import w_to_dbm
 from ..kernels.measurement.imdd import PAMMeasurement, QMeasurement
 from ..kernels.measurement.coherent import CoherentMeasurement
+from ..kernels.measurement.information import InformationMeasurement
 from ..validation.base import Severity, ValidationFailed, Violation
 from ..validation.rules import validate
 from .coherent import build as build_coherent
@@ -55,6 +56,8 @@ class Result:
     violations: list[Violation] = field(default_factory=list)   # avisos da validação
     # simbolos equalizados por índice de canal
     symbols: dict[int, np.ndarray] = field(default_factory=dict)
+    # MI e GMI por índice de canal (coerente, com a chave mutual_information)
+    information: dict[int, InformationMeasurement] = field(default_factory=dict)
 
     @property
     def ids(self) -> list[str]:
@@ -98,7 +101,9 @@ class Result:
                     f"BER por Q = {m.ber_q:.3e} | potencia recebida = "
                     f"{w_to_dbm(self.received_power(ch)):.2f} dBm | instante = {m.delay} "
                     f"amostras | simbolos {m.first_symbol} a {m.last_symbol - 1}")
-                lines[-1] += f" | MI = {m.mi:.3f}, GMI = {m.gmi:.3f} bits/simbolo"
+                info = self.information.get(ch)
+                if info is not None:
+                    lines[-1] += f" | MI = {info.mi:.3f}, GMI = {info.gmi:.3f} bits/simbolo"
                 if m.phase_slips:
                     lines[-1] += f" | saltos de fase = {m.phase_slips}"
                 if len(m.snr_db_pol) > 1:
@@ -120,7 +125,7 @@ class Result:
     def to_dict(self) -> dict:
         """Métricas, estagios e tempos, gravadas no formato JSON."""
         return {
-            "metrics": {str(ch): {**dataclasses.asdict(m),
+            "metrics": {str(ch): {**_plain(m, self.information.get(ch)),
                                   "received_power_dbm": w_to_dbm(self.received_power(ch))}
                         for ch, m in self.metrics.items()},
             "stages": [{"id": s.id, "block": type(s.block).__name__, "inputs": list(s.inputs),
@@ -130,17 +135,26 @@ class Result:
                      "n_samples": self.resolved.n_samples, "window": self.resolved.window},
         }
 
+def _plain(measurement, information) -> dict:
+    """Uma medida como dicionário, com a MI e a GMI juntas, se houver."""
+    out = dataclasses.asdict(measurement)
+    if information is not None:
+        out.update(dataclasses.asdict(information))
+    return out
+
 def _collect(system: SystemConfig, stages: list[Stage]):
-    """Métricas (saída do estágio `chN.measure`) e símbolos equalizados (a entrada do
-    demapeador, nos canais com DSP), por canal."""
+    """Métricas (saída do estágio `chN.measure`), símbolos equalizados (a entrada do
+    demapeador, nos canais com DSP) e MI e GMI (saída de `chN.information`), por canal."""
     by_id = {s.id: s for s in stages}
-    metrics, symbols = {}, {}
+    metrics, symbols, information = {}, {}, {}
     for c in system.channels:
         metrics[c.index] = by_id[f"ch{c.index}.measure"].output
+        if f"ch{c.index}.information" in by_id:
+            information[c.index] = by_id[f"ch{c.index}.information"].output
         demapper = by_id.get(f"ch{c.index}.rx.demapper")
         if demapper is not None:
             symbols[c.index] = by_id[demapper.inputs[0]].output.samples
-    return metrics, symbols
+    return metrics, symbols, information
 
 def run(system: SystemConfig, simulation: SimulationConfig,
         previous: Result | None = None) -> Result:
@@ -174,8 +188,9 @@ def run(system: SystemConfig, simulation: SimulationConfig,
             recalculated.add(sid)
         outputs[sid] = out
         stages.append(Stage(sid, block, out, dt, reused, inputs))
-    metrics, symbols = _collect(system, stages)
-    return Result(system, simulation, resolved, ctx, stages, metrics, violations, symbols)
+    metrics, symbols, information = _collect(system, stages)
+    return Result(system, simulation, resolved, ctx, stages, metrics, violations, symbols,
+                  information)
 
 def run_file(path: str, previous: Result | None = None) -> Result:
     """Carrega um cenario em YAML ou JSON e roda."""
@@ -221,18 +236,23 @@ class Sweep:
     metrics: list[dict[int, Measurement]]
     received_power: list[dict[int, float]]          # W, na entrada do receptor
     results: list[Result] | None = None              # so com keep_results=True
+    information: list[dict[int, InformationMeasurement]] = field(default_factory=list)
 
     def metric(self, name: str, channel: int = 0) -> np.ndarray:
-        """Uma metrica (campo de QMeasurement ou de CoherentMeasurement, por exemplo "q",
-        "ber_q" ou "evm") ao longo da varredura."""
-        return np.array([getattr(m[channel], name) for m in self.metrics])
+        """Uma metrica (campo de QMeasurement, de CoherentMeasurement ou de
+        InformationMeasurement, por exemplo "q", "evm" ou "gmi") ao longo da varredura."""
+        rows = self.information if name in _INFORMATION_FIELDS else self.metrics
+        return np.array([getattr(m[channel], name) for m in rows])
 
     def to_dict(self) -> dict:
         return {"parameter": self.parameter, "values": self.values.tolist(),
-                "metrics": [{str(ch): {**dataclasses.asdict(q),
+                "metrics": [{str(ch): {**_plain(q, i.get(ch)),
                                        "received_power_dbm": w_to_dbm(p[ch])}
                              for ch, q in m.items()}
-                            for m, p in zip(self.metrics, self.received_power)]}
+                            for m, p, i in zip(self.metrics, self.received_power,
+                                               self.information or [{}] * len(self.metrics))]}
+
+_INFORMATION_FIELDS = {f.name for f in dataclasses.fields(InformationMeasurement)}
 
 def _point(system: SystemConfig, simulation: SimulationConfig, parameter: str, value: float,
            whole: bool):
@@ -240,7 +260,8 @@ def _point(system: SystemConfig, simulation: SimulationConfig, parameter: str, v
     porque ele leva os sinais de todos os estágios de volta ao processo principal."""
     s, sim = with_value(system, simulation, parameter, value)
     r = run(s, sim)
-    return r.metrics, {ch: r.received_power(ch) for ch in r.metrics}, (r if whole else None)
+    return (r.metrics, {ch: r.received_power(ch) for ch in r.metrics}, r.information,
+            (r if whole else None))
 
 def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, values,
           keep_results: bool = False,
@@ -260,7 +281,7 @@ def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, va
     if processes is None:
         processes = os.cpu_count() or 1
     processes = max(1, min(int(processes), len(values)))
-    metrics, powers, results = [], [], []
+    metrics, powers, information, results = [], [], [], []
     if processes == 1:
         previous = None
         for i, v in enumerate(values):
@@ -268,22 +289,26 @@ def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, va
             r = run(s, sim, previous)
             metrics.append(r.metrics)
             powers.append({ch: r.received_power(ch) for ch in r.metrics})
+            information.append(r.information)
             if keep_results:
                 results.append(r)
             if on_point is not None:
                 on_point(i, float(v), r)
             previous = r
-        return Sweep(parameter, values, metrics, powers, results if keep_results else None)
+        return Sweep(parameter, values, metrics, powers, results if keep_results else None,
+                     information)
     whole = keep_results or on_point is not None
     with ProcessPoolExecutor(max_workers=processes) as pool:
         futures = [pool.submit(_point, system, simulation, parameter, float(v), whole)
                    for v in values]
         for i, (v, f) in enumerate(zip(values, futures)):
-            m, p, r = f.result()
+            m, p, info, r = f.result()
             metrics.append(m)
             powers.append(p)
+            information.append(info)
             if keep_results:
                 results.append(r)
             if on_point is not None:
                 on_point(i, float(v), r)
-    return Sweep(parameter, values, metrics, powers, results if keep_results else None)
+    return Sweep(parameter, values, metrics, powers, results if keep_results else None,
+                 information)
