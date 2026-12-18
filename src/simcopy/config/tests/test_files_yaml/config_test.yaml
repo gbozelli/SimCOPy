@@ -65,3 +65,5 @@ simulation:
   mutual_information: false
   precision: single
   device: gpu
+  measured_channels: [0]
+  threads: 2

@@ -515,6 +515,8 @@ com w os coeficientes, u as amostras de entrada, y a saída e μ o passo de adap
 
 Cada polarização é normalizada para potência 1, e os coeficientes começam deixando o sinal passar sem mudança. Às vezes as duas saídas convergem para a mesma polarização. Quando isso acontece, a segunda saída é refeita ortogonal à primeira, e o módulo constante roda de novo. O dirigido por raio é opcional: com pouca SNR, os raios são decididos errado, e quem refina os coeficientes é o ajuste por decisão. Os coeficientes finais são aplicados ao bloco inteiro, porque o canal é fixo na janela. O passo de adaptação vale para sinais de potência 1. O passo do VPI não é comparável, porque a normalização de lá não está no documento.
 
+Cada atualização depende da anterior, então o laço não vira uma conta de vetores do numpy. Em Python puro, quase todo o tempo seria do interpretador, com matrizes de 2×14 a cada símbolo. O laço é compilado pelo Numba [26], que o transforma em código de máquina sem mudar o algoritmo. Com 16384 símbolos e duas polarizações, o equalizador caiu de 1,10 s para 0,016 s, e os coeficientes ficaram a 2·10⁻¹⁶ dos do laço em Python. O Numba também libera o interpretador durante o laço, e os receptores dos canais podem rodar em threads ao mesmo tempo ('pipelines/runner.py'). O código compilado fica guardado em '__pycache__', e só a primeira execução paga a compilação, de cerca de 1 s.
+
 ##### Recuperação de portadora
 
 O desvio de frequência sai da quarta potência dos símbolos equalizados, até 1/8 da taxa de símbolos. Depois vem a busca cega de fase [25]. Para cada ângulo de teste φ_b, entre 0 e o ângulo de simetria da constelação, os símbolos são girados, levados ao ponto mais próximo, e as distâncias ao quadrado são somadas numa janela de W símbolos. Em cada símbolo, fica o ângulo de menor soma:
@@ -526,6 +528,8 @@ O desvio de frequência sai da quarta potência dos símbolos equalizados, até 
 com â o ponto da constelação mais próximo. A fase é desdobrada para não pular, mas fica com um erro constante de um múltiplo do ângulo de simetria, que só os dados resolvem.
 
 Os símbolos precisam estar na escala da constelação para que o ponto mais próximo faça sentido. A potência é ajustada para a da constelação, e depois os símbolos são divididos pelo ganho estimado contra as próprias decisões. Esse ajuste só acerta a escala se os símbolos já estiverem perto dela.
+
+Na implementação, o ponto mais próximo é decidido eixo a eixo, nos níveis da constelação (o sinal, no BPSK e no QPSK), sem montar os símbolos girados. A soma na janela é corrida: soma o símbolo que entra e tira o que sai, em vez de uma convolução por ângulo. O laço é compilado pelo Numba, como o do equalizador. A fase escolhida é a mesma da versão anterior, com o numpy, em todos os formatos e janelas testados, e a busca ficou de 5 a 14 vezes mais rápida.
 
 Com duas polarizações, a busca é conjunta, como no VPI. A fase dos lasers é a mesma nas duas, então uma busca em cada polarização dá a diferença constante entre elas, e uma segunda busca usa as duas juntas, com o dobro de amostras por janela. Em 2026-11-15 (16QAM, 12,9 dB de SNR, janela de 81 símbolos), a busca separada saltou de fase 15 vezes numa polarização e nenhuma na outra.
 
@@ -739,3 +743,5 @@ O ruído real não é gaussiano (desbalanço IQ, vazamento de portadora, não li
 [24] B. Szafraniec, B. Nebendahl, T. Marshall, "Polarization demultiplexing in Stokes space", Opt. Express 18(17), 17928–17939 (2010).
 
 [25] T. Pfau, S. Hoffmann, R. Noé, "Hardware-efficient coherent digital receiver concept with feedforward carrier recovery for M-QAM constellations", J. Lightwave Technol. 27(8), 989–999 (2009).
+
+[26] S. K. Lam, A. Pitrou, S. Seibert, "Numba: a LLVM-based Python JIT compiler", Proc. Second Workshop on the LLVM Compiler Infrastructure in HPC (2015).
