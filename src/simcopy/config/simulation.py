@@ -24,11 +24,15 @@ class SimulationConfig:
 
     # precisão do campo na fibra: "single" (complex64) é mais rápida ('kernels/README.md', ssfm)
     precision: Literal["double", "single"] = development("double")
+    # onde roda a fibra: "gpu" pede o CuPy ('core/device.py')
+    device: Literal["cpu", "gpu"] = development("cpu")
 
     def __post_init__(self):
         if self.precision not in ("double", "single"):
             raise ConfigError(f"simulation.precision = {self.precision!r}; use 'double' ou "
                               f"'single'.")
+        if self.device not in ("cpu", "gpu"):
+            raise ConfigError(f"simulation.device = {self.device!r}; use 'cpu' ou 'gpu'.")
         if self.ssfm_local_error is not None and self.ssfm_local_error <= 0:
             raise ConfigError("simulation: ssfm_local_error tem de ser positivo (ou ausente).")
 

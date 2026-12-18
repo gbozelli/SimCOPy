@@ -82,6 +82,7 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - Cálculo (ou não) da MI e da GMI nos canais coerentes ('mutual_information')
 - Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
 - Precisão do campo na fibra ('precision'): "double" (padrão, complex128) ou "single" (complex64, mais rápida; ver 'kernels/README.md', seção ssfm.py)
+- Onde roda a fibra ('device'): "cpu" (padrão) ou "gpu", que pede o CuPy (`pip install -e ".[gpu]"`) e uma GPU NVIDIA
 - Margem da banda se simulação
 
 Obs: a taxa de amostragem e a janela de simulação são a exceção, pois são as únicas variáveis de simulação derivadas. Isso foi uma escolha de projeto, pois assim a realização da simulação fica mais automática.

@@ -65,6 +65,8 @@ NEUTRAL = [
     (propagate, "local_error", None),
     (propagate, "precision", "double"),
     (Fiber, "precision", "double"),
+    (propagate, "device", "cpu"),
+    (Fiber, "device", "cpu"),
     (Amplifier, "signal_band", None),
 ]
 

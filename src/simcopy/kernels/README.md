@@ -293,6 +293,14 @@ O passo sai da potência de pico, que muda um pouco com a precisão. Quando ela 
 
 O campo volta para complex128 na saída do bloco da fibra ('components/link/fiber.py'), e o resto da cadeia segue em precisão dupla. A fibra é quase todo o tempo de uma simulação com enlace (92% no 400ZR), então o ganho de levar o resto para complex64 seria pequeno.
 
+##### GPU
+
+Com `device = "gpu"`, o laço do SSFM roda no CuPy ('core/device.py'): o campo e a frequência vão para a placa no começo da fibra, os operadores lineares e a parte não linear são calculados lá, e o campo volta para o processador no fim (e em cada posição pedida). O sorteio da PMD continua no processador, com o mesmo gerador, e só a matriz 2×2 vai para a placa. O resto da cadeia não muda.
+
+Numa GeForce GTX 1650, com o campo (2, 2²²) do 400ZR completo e 125 km a 0 dBm, a fibra leva 56,6 s no processador em precisão dupla, 37,0 s em simples, 5,3 s na GPU em dupla e 1,6 s na GPU em simples. As GeForce fazem contas em precisão dupla a 1/32 da velocidade da simples, mas o SSFM é limitado pela memória, e a dupla na GPU fica só 3 vezes mais lenta que a simples.
+
+Na GPU em precisão dupla, o campo fica a 10⁻¹³ do calculado no processador. Em simples, valem os mesmos cuidados da seção anterior: a FFT da placa arredonda diferente da do processador, e uma mudança na sequência de passos leva o desvio para perto do erro do passo (num caso de 125 km a 30 mW, 0,015 contra 0,023 ao cortar a fase máxima pela metade).
+
 #### birefringence.py
 
 A fibra real não é perfeitamente circular. As duas polarizações viajam com velocidades um pouco diferentes (birrefringência), e o eixo dessa diferença muda ao longo da fibra, de forma aleatória. O efeito acumulado é a dispersão dos modos de polarização (PMD): um atraso entre as polarizações, o DGD (atraso diferencial de grupo).

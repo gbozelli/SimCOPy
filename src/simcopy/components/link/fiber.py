@@ -35,6 +35,7 @@ class Fiber:
     max_phase_deg: float              # SimulationConfig.ssfm_max_phase_change_deg
     local_error: float | None         # SimulationConfig.ssfm_local_error
     precision: str = "double"         # SimulationConfig.precision: "double" ou "single"
+    device: str = "cpu"               # SimulationConfig.device: "cpu" ou "gpu"
     output_unit: ClassVar[str] = "sqrt(W)"
 
     @cached_property
@@ -61,7 +62,7 @@ class Fiber:
         rng, max_step = self._pmd(x, ctx)
         u = propagate(x.samples, x.grid.omega, self.params, rng, max_step=max_step,
                       max_phase_deg=self.max_phase_deg, local_error=self.local_error,
-                      precision=self.precision)
+                      precision=self.precision, device=self.device)
         return x.with_samples(u.astype(complex, copy=False))
 
     def along(self, x: Signal, ctx: SimContext, positions) -> list[Signal]:
@@ -73,5 +74,6 @@ class Fiber:
         rng, max_step = self._pmd(x, ctx)
         _, fields = propagate(x.samples, x.grid.omega, self.params, rng, max_step=max_step,
                               max_phase_deg=self.max_phase_deg, positions=positions,
-                              local_error=self.local_error, precision=self.precision)
+                              local_error=self.local_error, precision=self.precision,
+                              device=self.device)
         return [x.with_samples(f.astype(complex, copy=False)) for f in fields]

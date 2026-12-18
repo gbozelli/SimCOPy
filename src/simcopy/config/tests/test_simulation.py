@@ -86,3 +86,19 @@ def test_precision_is_kept(precision, sps):
 @pytest.mark.parametrize("sps", [8, 16])
 def test_default_precision_is_double(sps):
     assert SimulationConfig.from_symbols(59.84e9, sps, 1024).precision == "double"
+
+@pytest.mark.parametrize("device", ["cuda", "CPU", "gpu0", ""])
+@pytest.mark.parametrize("precision", ["double", "single"])
+def test_unknown_device_is_refused(device, precision):
+    with pytest.raises(ConfigError, match="device"):
+        SimulationConfig.from_symbols(59.84e9, 16, 1024, device=device, precision=precision)
+
+@pytest.mark.parametrize("device", ["cpu", "gpu"])
+@pytest.mark.parametrize("precision", ["double", "single"])
+def test_device_is_kept_without_touching_the_gpu(device, precision):
+    sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, device=device, precision=precision)
+    assert (sim.device, sim.precision) == (device, precision)
+
+@pytest.mark.parametrize("sps", [8, 16])
+def test_default_device_is_cpu(sps):
+    assert SimulationConfig.from_symbols(59.84e9, sps, 1024).device == "cpu"

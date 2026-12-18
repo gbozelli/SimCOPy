@@ -12,6 +12,8 @@ dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0"]
 
 [project.optional-dependencies]
 figures = ["matplotlib>=3.8"]
+# fibra na GPU (simulation.device = "gpu"), com as bibliotecas do CUDA 12 em pacotes pip
+gpu = ["cupy-cuda12x[ctk]>=13"]
 dev = ["pytest", "ruff", "mypy", "import-linter"]
 
 [project.scripts]
