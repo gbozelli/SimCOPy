@@ -25,5 +25,15 @@ class SimulationConfig:
     @classmethod
     def from_symbols(cls, symbol_rate: float, samples_per_symbol: int,
                      n_symbols: int, **kw) -> "SimulationConfig":
-        return cls(sampling_rate=symbol_rate * samples_per_symbol,
-                   simulation_window=n_symbols / symbol_rate, **kw)
+        return cls.from_channels((symbol_rate,), samples_per_symbol, n_symbols, **kw)
+
+    @classmethod
+    def from_channels(cls, symbol_rates, samples_per_symbol: int,
+                      n_symbols: int, **kw) -> "SimulationConfig":
+        """
+        A taxa de amostragem dá `samples_per_symbol` ao canal mais rápido, e a janela dá
+        `n_symbols` ao canal mais lento. A ordem dos canais não muda nada.
+        """
+        rates = [float(r) for r in symbol_rates]
+        return cls(sampling_rate=max(rates) * samples_per_symbol,
+                   simulation_window=n_symbols / min(rates), **kw)

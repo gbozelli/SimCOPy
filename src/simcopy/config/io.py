@@ -241,8 +241,8 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
                           mux=_mux(s.get("mux")))
     
     # carregamento da simulação
-    simulation = SimulationConfig.from_symbols(
-        symbol_rate=chans[0].symbol_rate,
+    simulation = SimulationConfig.from_channels(
+        symbol_rates=[c.symbol_rate for c in chans],
         samples_per_symbol=sim["samples_per_symbol"], n_symbols=sim["n_symbols"],
         root_seed=sim.get("root_seed", 0),
         force_power_of_two=sim.get("force_power_of_two", True),

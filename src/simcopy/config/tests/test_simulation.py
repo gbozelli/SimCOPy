@@ -38,6 +38,19 @@ def test_from_symbols_passes_other_fields(kwargs):
     sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, **kwargs)
     assert all(getattr(sim, k) == v for k, v in kwargs.items())
 
+@pytest.mark.parametrize("rates", [
+    (10e9, 32e9, 59.84e9), (59.84e9, 10e9, 32e9), (32e9,), (32e9, 32e9),
+])
+@pytest.mark.parametrize("sps, n_symbols", [(16, 1024), (2, 4096)])
+def test_from_channels_uses_fastest_for_rate_and_slowest_for_window(rates, sps, n_symbols):
+    sim = SimulationConfig.from_channels(rates, sps, n_symbols)
+    assert sim.sampling_rate == pytest.approx(max(rates) * sps, abs=0, rel=1e-12)
+    assert sim.simulation_window == pytest.approx(n_symbols / min(rates), abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("rate, sps, n_symbols", [(59.84e9, 16, 1024), (10e9, 2, 1000)])
+def test_from_symbols_is_from_channels_with_one_rate(rate, sps, n_symbols):
+    assert SimulationConfig.from_symbols(rate, sps, n_symbols) ==         SimulationConfig.from_channels([rate], sps, n_symbols)
+
 @pytest.mark.parametrize("field, value", [
     ("sampling_rate", 1e12),
     ("root_seed", 1),

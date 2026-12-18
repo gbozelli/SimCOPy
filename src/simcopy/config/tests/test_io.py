@@ -336,3 +336,28 @@ def test_yaml_anchors_and_local_override(tmp_path, index, linewidth, power, roll
     p.write_text(ANCHORS, encoding="utf-8")
     tx = load(p)[0].channels[index].tx
     assert (tx.laser.linewidth, tx.laser.power, tx.rolloff) == (linewidth, power, rolloff)
+
+def _channels_yaml(tmp_path, rates, sps=16, n_symbols=1024):
+    raw = yaml.safe_load((DATA / "coerente_minimo.yaml").read_text(encoding="utf-8"))
+    raw["system"]["channels"] = [
+        {"index": i, "kind": "dcs", "modulation": "16QAM", "symbol_rate": r, "seed": i}
+        for i, r in enumerate(rates)]
+    raw["system"]["channel_spacing"] = 1e12
+    raw["simulation"] = {"samples_per_symbol": sps, "n_symbols": n_symbols}
+    path = tmp_path / "canais.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+@pytest.mark.parametrize("rates", [(10e9, 40e9), (40e9, 10e9), (10e9, 20e9, 40e9), (32e9,)])
+@pytest.mark.parametrize("sps, n_symbols", [(16, 1024), (4, 2048)])
+def test_sampling_rate_comes_from_fastest_channel(tmp_path, rates, sps, n_symbols):
+    _, simulation = load(_channels_yaml(tmp_path, rates, sps, n_symbols))
+    assert simulation.sampling_rate == pytest.approx(max(rates) * sps, abs=0, rel=1e-12)
+    assert simulation.simulation_window == pytest.approx(n_symbols / min(rates), abs=0,
+                                                         rel=1e-12)
+
+@pytest.mark.parametrize("rates", [(10e9, 40e9), (10e9, 20e9, 40e9)])
+def test_channel_order_does_not_change_the_simulation(tmp_path, rates):
+    _, forward = load(_channels_yaml(tmp_path, rates))
+    _, backward = load(_channels_yaml(tmp_path, rates[::-1]))
+    assert forward == backward

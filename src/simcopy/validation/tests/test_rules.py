@@ -286,8 +286,6 @@ def test_validate_raise_on_error(vbias, raises):
         out = rules.validate(s, sim, raise_on_error=True)
         assert {v.validator for v in out} == {"WindowFitsSymbols"}
 
-@pytest.mark.xfail(strict=True, raises=ZeroDivisionError,
-                   reason="revisao.md, item 20: resolve quebra antes das regras")
 @pytest.mark.parametrize("rates", [(10e9, 400e9), (10e9, 1e12)])
 def test_validate_reports_channel_faster_than_grid(rates):
     s = _sys(*(_coh(i, r) for i, r in enumerate(rates)), spacing=1e12)

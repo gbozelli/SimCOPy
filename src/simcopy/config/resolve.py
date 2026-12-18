@@ -111,8 +111,9 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
     offs = system.channel_offsets()
     chans = []
     for c, f0 in zip(system.channels, offs):
-        sps_f = fs / c.symbol_rate
-        sps = int(round(sps_f))
+        # Pelo menos 1: um canal mais rápido que a grade (só montando a simulação à mão) segue
+        # até a validação, que o recusa pela regra de Nyquist.
+        sps = max(1, int(round(fs / c.symbol_rate)))
         n_sym = n // sps                         # truncado
         chans.append(ResolvedChannel(
             index=c.index, f0=f0, samples_per_symbol=sps, n_symbols=n_sym,

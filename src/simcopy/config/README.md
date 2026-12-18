@@ -11,7 +11,7 @@ Variáveis derivadas são calculadas pelo código a partir de outras variáveis,
 - intraclasse: dependem só da própria classe e das configurações aninhadas nela. Por exemplo, o comprimento de onda central, a frequência de cada canal.
 - interclasse: dependem de classes diferentes, geralmente do sistema e da simulação ao mesmo tempo. Por exemplo, as amostras por símbolo, que dependem da taxa de amostragem e da taxa de símbolos do canal, e o β₂ da fibra, que depende da frequência central do sistema.
 As derivadas interclasse ficam em 'resolve.py'. Se ficassem em 'system.py', o sistema precisaria conhecer todos os parâmetros da simulação, e vice-versa. Além disso, como as classes guardam só o que foi declarado, quando uma variável muda (o comprimento da fibra numa varredura, por exemplo) as derivadas são recalculadas, e nenhuma fica desatualizada.
-A única exceção é a taxa de amostragem: ela é interclasse, pois depende da taxa de símbolos do primeiro canal e das amostras por símbolo, mas é calculada em 'io.py' e guardada na configuração da simulação.
+A única exceção é a taxa de amostragem: ela é interclasse, pois depende das taxas de símbolos dos canais e das amostras por símbolo, mas é calculada em 'io.py' e guardada na configuração da simulação. As amostras por símbolo do arquivo valem para o canal mais rápido, e o número de símbolos para o canal mais lento; os outros canais ficam com mais amostras por símbolo ou com mais símbolos, e a ordem dos canais não muda nada.
 
 ## io.py
 
