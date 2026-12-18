@@ -203,7 +203,7 @@ def chain(length, n_amplifiers, seed):
     noise = np.zeros((2, short_grid.n_samples), dtype=complex)             # basta propagar o ruído
     osnr = []
     for _ in range(n_amplifiers):
-        noise = propagate(noise, short_grid.omega, FiberKernelParams(length, 0.0, 0.0, alpha))
+        noise = propagate(noise, short_grid.omega, FiberKernelParams(length, 0.0, 0.0, alpha), max_step=5e3, max_phase_deg=0.5)
         noise = amplify(noise, db_to_lin(gain_db), ase_density(gain_db, 5), fs, rng)
         osnr.append(lin_to_db(dbm_to_w(0) / band_power(noise, reference_band)))
     return np.array(osnr)
@@ -335,7 +335,7 @@ ctx = SimContext(grid=grid, root_seed=1)
 configs = {"ganho fixo de 20 dB": AmplifierConfig(mode="fixed_gain", gain_db=20, noise_figure_db=5),
            "saída fixa de 0 dBm": AmplifierConfig(mode="target_output_power", output_power=1e-3, noise_figure_db=5)}
 for name, amplifier_config in configs.items():
-    amplifier = Amplifier(amplifier_config, f0)
+    amplifier = Amplifier(amplifier_config, f0, n_channels=1, id="amplifier")
     output = amplifier(x, ctx).samples
     noise = output - np.sqrt(amplifier.gain(x)) * x.samples
     osnr = lin_to_db(amplifier.gain(x) * x.power / band_power(noise, reference_band))

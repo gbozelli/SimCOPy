@@ -39,7 +39,7 @@ def context():
 @pytest.mark.parametrize("seed", [0, 1])
 def test_predistortion_makes_the_field_linear(depth, n_pol, seed):
     c, d = carrier(), drive(n_pol, seed)
-    y = IQModulator(IDEAL, drive_depth=depth)([c, d], context())
+    y = IQModulator(IDEAL, drive_depth=depth, iq=IQImpairments(), predistortion=True)([c, d], context())
     for p in range(n_pol):
         expected = 0.5 * depth * d.samples[p] * c.samples[0] / np.sqrt(n_pol)
         assert y.samples[p] == pytest.approx(expected, abs=1e-12)
@@ -49,7 +49,7 @@ def test_predistortion_makes_the_field_linear(depth, n_pol, seed):
 @pytest.mark.parametrize("seed", [0, 1])
 def test_without_predistortion_each_quadrature_is_a_sine(depth, seed):
     c, d = carrier(phase=0.0), drive(1, seed)
-    y = IQModulator(IDEAL, drive_depth=depth, predistortion=False)([c, d], context()).samples[0]
+    y = IQModulator(IDEAL, drive_depth=depth, predistortion=False, iq=IQImpairments())([c, d], context()).samples[0]
     s = d.samples[0]
     expected = 0.5 * (np.sin(0.5 * np.pi * depth * s.real) + 1j * np.sin(0.5 * np.pi * depth * s.imag))
     assert y == pytest.approx(expected * np.sqrt(1e-3), abs=1e-12)
@@ -59,7 +59,7 @@ def test_without_predistortion_each_quadrature_is_a_sine(depth, seed):
 @pytest.mark.parametrize("seed", [0, 1])
 def test_predistortion_clips_peaks_outside_the_range(depth, scale, seed):
     c, d = carrier(phase=0.0), drive(1, seed, scale)
-    y = IQModulator(IDEAL, drive_depth=depth)([c, d], context()).samples[0] / np.sqrt(1e-3)
+    y = IQModulator(IDEAL, drive_depth=depth, iq=IQImpairments(), predistortion=True)([c, d], context()).samples[0] / np.sqrt(1e-3)
     assert np.max(np.abs(y.real)) <= 0.5 + 1e-12
     assert np.max(np.abs(y.imag)) <= 0.5 + 1e-12
     assert np.max(np.abs(y.real)) == pytest.approx(0.5, rel=1e-12)
@@ -70,7 +70,7 @@ def test_predistortion_clips_peaks_outside_the_range(depth, scale, seed):
 def test_quadrature_phase_and_gain_imbalance(phase_deg, gain_db):
     c, d = carrier(phase=0.0), drive(1, 2)
     iq = IQImpairments(phase_imbalance_deg=phase_deg, gain_imbalance_db=gain_db)
-    y = IQModulator(IDEAL, iq)([c, d], context()).samples[0] / np.sqrt(1e-3)
+    y = IQModulator(IDEAL, iq, drive_depth=1.0, predistortion=True)([c, d], context()).samples[0] / np.sqrt(1e-3)
     s = d.samples[0]
     theta = np.pi / 2 + np.deg2rad(phase_deg)
     expected = 0.5 * (s.real + 10 ** (gain_db / 20) * np.exp(1j * theta) * s.imag)
@@ -85,7 +85,7 @@ def test_skew_delays_the_in_phase_arm(skew, seed):
     s = np.sin(2 * np.pi * 4 * FS / N * t)
     d = Waveform(samples=(s + 1j * s)[None, :] * 0.5, grid=TimeGrid(FS, N), domain=Domain.ELECTRICAL,
                  geometry=geometry(1))
-    y = IQModulator(IDEAL, IQImpairments(skew=skew))([c, d], context()).samples[0] / np.sqrt(1e-3)
+    y = IQModulator(IDEAL, IQImpairments(skew=skew), drive_depth=1.0, predistortion=True)([c, d], context()).samples[0] / np.sqrt(1e-3)
     delayed = 0.5 * np.sin(2 * np.pi * 4 * FS / N * (t - skew))
     assert y.real == pytest.approx(0.5 * delayed, abs=1e-9)
     assert y.imag == pytest.approx(0.5 * 0.5 * s, abs=1e-9)
@@ -95,7 +95,7 @@ def test_skew_delays_the_in_phase_arm(skew, seed):
 @pytest.mark.parametrize("seed", [0, 3])
 def test_output_keeps_the_carrier_identity(n_pol, seed):
     c = carrier()
-    y = IQModulator(IDEAL)([c, drive(n_pol, seed)], context())
+    y = IQModulator(IDEAL, iq=IQImpairments(), drive_depth=1.0, predistortion=True)([c, drive(n_pol, seed)], context())
     assert (y.domain, y.n_pol, y.reference_offset, y.channel_id, y.geometry) == \
         (Domain.OPTICAL, 2, c.reference_offset, c.channel_id, c.geometry)
     if n_pol == 1:
@@ -108,7 +108,7 @@ def test_needs_carrier_and_drive(inputs, predistortion):
     c, d = carrier(), drive()
     xs = {"one": [c], "three": [c, d, d], "not_a_list": c}[inputs]
     with pytest.raises(SignalError, match="duas entradas"):
-        IQModulator(IDEAL, predistortion=predistortion)(xs, context())
+        IQModulator(IDEAL, predistortion=predistortion, iq=IQImpairments(), drive_depth=1.0)(xs, context())
 
 
 @pytest.mark.parametrize("swap", ["carrier", "drive"])
@@ -117,4 +117,4 @@ def test_domains_are_checked(swap, n_pol):
     c = carrier(domain=Domain.ELECTRICAL) if swap == "carrier" else carrier()
     d = drive(n_pol, domain=Domain.OPTICAL) if swap == "drive" else drive(n_pol)
     with pytest.raises(SignalError, match="espera entrada"):
-        IQModulator(IDEAL)([c, d], context())
+        IQModulator(IDEAL, iq=IQImpairments(), drive_depth=1.0, predistortion=True)([c, d], context())

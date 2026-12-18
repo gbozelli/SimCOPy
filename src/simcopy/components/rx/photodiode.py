@@ -13,7 +13,7 @@ class Photodiode:
     """Campo óptico -> corrente [A] com ruído de disparo e térmico, filtrada."""
     photodiode: PhotodiodeConfig
     symbol_rate: float
-    id: str = "rx.photodiode"
+    id: str                           # chave do sorteio do ruído
     output_unit: ClassVar[str] = "A"
 
     def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:

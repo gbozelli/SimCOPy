@@ -80,8 +80,8 @@ def least_squares_equalizer(samples, sent, taps: int):
     weights = np.linalg.solve(gram, regressors.conj().T @ a.T)                  # (n_pol*taps, n_pol)
     return (regressors @ weights).T
 
-def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *, taps: int = 7,
-                        phase_window: int = 21, block_length: int = 64):
+def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *, taps: int,
+                        phase_window: int, block_length: int):
     """Símbolos equalizados (n_pol, n_medidos) e atraso [amostras], com os símbolos conhecidos. Os
     `guard` símbolos de cada borda ficam fora.
     """

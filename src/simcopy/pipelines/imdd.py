@@ -28,7 +28,7 @@ def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfi
     fe = channel.tx.frontend
     if isinstance(fe, DirectModulation):
         chain.append((f"{p}.laser", DirectModulatedLaser(fe.laser, freq, fe.bias_ratio,
-                                                         fe.modulation_ratio,
+                                                         fe.modulation_ratio, noise=True,
                                                          channel_offset=rc.channel_offset)))
     else:
         chain.append((f"{p}.modulator", ExternalModulator(fe.laser, fe.mzm, freq,

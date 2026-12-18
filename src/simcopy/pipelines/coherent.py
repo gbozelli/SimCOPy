@@ -10,7 +10,7 @@ from ..components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensato
 from ..components.tx.bits_source import BitSource
 from ..components.tx.iq_driver import NyquistDriver
 from ..components.tx.iq_modulator import IQModulator
-from ..components.tx.laser import CWLaser
+from ..components.tx.laser import TX_LASER_RNG_ROLE, CWLaser
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
 from ..config.channel import CoherentChannel
@@ -41,9 +41,10 @@ def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
     pipeline: Pipeline = [
         (f"{p}.bits", BitSource(rc.geometry, channel.seed, id=f"{p}.bits"), ()),
         (f"{p}.driver", NyquistDriver(channel.symbol_rate, channel.modulation.name, tx.rolloff,
-                                      channel.index, id=f"{p}.driver", pulse=tx.pulse),
+                                      tx.pulse, channel.index, id=f"{p}.driver"),
          (f"{p}.bits",)),
-        (f"{p}.laser", CWLaser(tx.laser, channel_frequency(system, rc), channel_offset=rc.channel_offset),
+        (f"{p}.laser", CWLaser(tx.laser, channel_frequency(system, rc), TX_LASER_RNG_ROLE,
+                               channel_offset=rc.channel_offset),
          (f"{p}.driver",)),
         (f"{p}.modulator", IQModulator(tx.mzm, tx.iq, tx.drive_depth, tx.predistortion,
                                        id=f"{p}.modulator"), (f"{p}.laser", f"{p}.driver")),
@@ -109,12 +110,8 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
         # DSP cego: ADC (2 amostras por simbolo, quantizado) e o receptor cego, que nao usa os
         # dados. A medida so casa a saida com os dados (kernels/measurement/coherent.py, measure_blind).
         pipeline.append((f"{p}.adc", ADC(rx.adc, channel.symbol_rate, id=f"{p}.adc"), (last,)))
-        pipeline.append((f"{p}.dsp", BlindReceiver(
-            channel.modulation.name, taps=dsp.equalizer_taps, step_size=dsp.step_size,
-            cma_iterations=dsp.cma_iterations, rde_iterations=dsp.rde_iterations,
-            dd_iterations=dsp.dd_iterations, test_angles=dsp.test_angles,
-            phase_window=dsp.phase_window, stokes_demux=dsp.stokes_demux, id=f"{p}.dsp"),
-            (f"{p}.adc",)))
+        pipeline.append((f"{p}.dsp", BlindReceiver(channel.modulation.name, dsp, id=f"{p}.dsp"),
+                         (f"{p}.adc",)))
     return pipeline
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:

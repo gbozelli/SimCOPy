@@ -9,8 +9,12 @@ from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...core.units import facet_power
 from ...kernels.tx.laser.cw import cw_field
-from ...kernels.tx.laser.rate_equations import (RateEquationParams, derivatives, integrate,
-                                                steady_state)
+from ...kernels.tx.laser.rate_equations import (MAX_SUBSTEP, RateEquationParams, derivatives,
+                                                integrate, steady_state)
+
+# Chaves dos sorteios dos lasers do transmissor, por canal
+TX_LASER_RNG_ROLE = "tx_laser_phase"
+DML_RNG_ROLE = "tx_laser_noise"
 
 def rate_equation_params(cfg: RateEquationLaserConfig,
                          r: ResolvedRateEquationLaser) -> RateEquationParams:
@@ -39,8 +43,8 @@ class CWLaser:
     """Laser de onda contínua. A entrada só dá a grade e o canal."""
     laser: CWLaserConfig
     frequency: float                  # frequência absoluta do canal [Hz]
+    rng_role: str                     # chave do sorteio do ruído de fase
     frequency_offset: float = 0.0     # desvio do laser em relação ao canal [Hz]
-    rng_role: str = "tx_laser_phase"
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
 
     def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
@@ -56,8 +60,8 @@ class DirectModulatedLaser:
     frequency: float                  # frequência absoluta do canal [Hz]
     bias_ratio: float                 # I_b/I_th
     modulation_ratio: float           # I_m/I_th
-    noise: bool = True
-    max_step: float = 0.1e-12         # subpasso máximo do integrador [s]
+    noise: bool
+    max_step: float = MAX_SUBSTEP     # subpasso máximo do integrador [s]
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
 
     def current(self, x: Waveform) -> np.ndarray:
@@ -73,7 +77,7 @@ class DirectModulatedLaser:
         n0, s0 = steady_state(current[0], p)
         rng, phi0 = None, 0.0
         if self.noise:
-            rng = _rng(x, ctx, "tx_laser_noise", "DirectModulatedLaser")
+            rng = _rng(x, ctx, DML_RNG_ROLE, "DirectModulatedLaser")
             phi0 = rng.uniform(0.0, 2 * np.pi)
         _, s, phi = integrate(current, x.grid.dt, p, n0, s0, phi0=phi0,
                               max_step=self.max_step, rng=rng)

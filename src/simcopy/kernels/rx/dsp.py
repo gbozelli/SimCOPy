@@ -80,8 +80,8 @@ def _adapt(u: np.ndarray, w: np.ndarray, step: float, radii2: np.ndarray, passes
             w += (step * (r - p) * y)[:, None] * np.conj(uk)[None, :]
     return w
 
-def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_passes: int = 4,
-                       rde_passes: int = 0) -> np.ndarray:
+def adaptive_equalizer(samples, points, taps: int, step: float, cma_passes: int,
+                       rde_passes: int) -> np.ndarray:
     """Equalizador adaptativo cego n_pol × n_pol, com `taps` coeficientes a 2 amostras por símbolo:
     módulo constante (`cma_passes`) e dirigido por raio (`rde_passes`). Devolve (n_pol, n)
     símbolos de potência unitária, ainda com a fase da portadora.
@@ -111,7 +111,7 @@ def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_p
     y = (u @ w.T).T
     return y / np.sqrt(np.mean(np.abs(y) ** 2, axis=1, keepdims=True))
 
-def blind_phase_search(symbols, modulation: str, test_angles: int = 64, window: int = 21) -> np.ndarray:
+def blind_phase_search(symbols, modulation: str, test_angles: int, window: int) -> np.ndarray:
     """Fase da portadora φ pela busca cega de fase, com `test_angles` ângulos em [0, 2π/S) e janela
     de `window` símbolos. Com (n_pol, n), uma fase só para todas as linhas. Fica a ambiguidade de
     um múltiplo de 2π/S.
@@ -129,7 +129,11 @@ def blind_phase_search(symbols, modulation: str, test_angles: int = 64, window: 
     phase = angles[np.argmin(cost, axis=0)]
     return np.unwrap(phase, period=sector)
 
-def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
+# Passadas do ganho contra as próprias decisões
+DECISION_SCALE_ITERATIONS = 2
+
+def decision_scale(symbols, modulation: str,
+                   iterations: int = DECISION_SCALE_ITERATIONS) -> np.ndarray:
     """Leva símbolos (n,) para a escala da constelação, pelo ganho contra as próprias decisões."""
     from ..common.mapping import nearest_points
     z = np.asarray(symbols, dtype=complex)
@@ -138,7 +142,7 @@ def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
         z = z / abs(np.sum(z * np.conj(d)) / np.sum(np.abs(d) ** 2))
     return z
 
-def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: int = 21):
+def carrier_recovery(symbols, modulation: str, test_angles: int, window: int):
     """Tira o desvio de frequência (quarta potência, até 1/8 da taxa de símbolos) e a fase da
     portadora (busca cega, conjunta nas duas polarizações) de símbolos (n_pol, n). Devolve
     (símbolos, fase tirada (n_pol, n) [rad], desvio [ciclos por símbolo]).
@@ -160,9 +164,9 @@ def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: in
     out = [decision_scale(row * np.exp(-1j * phi), modulation) for row, phi in zip(rows, phis)]
     return np.array(out), np.array([ramp + phi for phi in phis]), float(offset)
 
-def blind_receiver(samples, modulation: str, *, taps: int = 7, step: float = 1e-3,
-                   cma_passes: int = 4, rde_passes: int = 0, dd_iterations: int = 4,
-                   test_angles: int = 64, window: int = 21, stokes: bool = True):
+def blind_receiver(samples, modulation: str, *, taps: int, step: float, cma_passes: int,
+                   rde_passes: int, dd_iterations: int, test_angles: int, window: int,
+                   stokes: bool):
     """Símbolos (n_pol, n) de um sinal a 2 amostras por símbolo, sem os dados: Stokes, equalizador
     adaptativo, recuperação de portadora e `dd_iterations` ajustes dirigidos por decisão. Devolve
     (símbolos, desvio [ciclos por símbolo]).

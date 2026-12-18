@@ -35,7 +35,7 @@ def test_arm_amplitudes_give_the_loss_and_the_extinction(loss_db, extinction_db)
 @pytest.mark.parametrize("extinction_db", [15.0, 30.0])
 def test_levels_one_and_zero_reach_full_and_minimum_transmission(power, loss_db, extinction_db):
     mzm = MZMConfig(vpi=5.0, vbias=2.5, insertion_loss_db=loss_db, extinction_ratio_db=extinction_db)
-    mod = ExternalModulator(CWLaserConfig(power=power, linewidth=0.0), mzm, FREQUENCY)
+    mod = ExternalModulator(CWLaserConfig(power=power, linewidth=0.0), mzm, FREQUENCY, drive_amplitude=0.25)
     a1, a2 = arm_amplitudes(loss_db, extinction_db)
     on = mod(electrical(np.ones(64)), context(64)).samples[0]
     off = mod(electrical(np.zeros(64)), context(64)).samples[0]
@@ -47,7 +47,7 @@ def test_levels_one_and_zero_reach_full_and_minimum_transmission(power, loss_db,
 @pytest.mark.parametrize("vpi", [3.0, 5.0])
 def test_transmission_is_the_push_pull_cosine(level, vpi):
     mzm = MZMConfig(vpi=vpi, vbias=vpi / 2, insertion_loss_db=0.0, extinction_ratio_db=np.inf)
-    mod = ExternalModulator(CWLaserConfig(power=1e-3, linewidth=0.0), mzm, FREQUENCY)
+    mod = ExternalModulator(CWLaserConfig(power=1e-3, linewidth=0.0), mzm, FREQUENCY, drive_amplitude=0.25)
     y = mod(electrical(np.full(64, level)), context(64)).samples[0]
     v = 0.25 * vpi * (2 * level - 1)
     expected = np.cos(np.pi * (2 * v - vpi / 2) / (2 * vpi)) ** 2 * 1e-3
@@ -62,15 +62,15 @@ def test_s21_smooths_the_field(bandwidth, order):
     slow = MZMConfig(insertion_loss_db=0.0, extinction_ratio_db=np.inf, s21_bandwidth=bandwidth,
                      s21_order=order)
     laser = CWLaserConfig(linewidth=0.0)
-    a = np.abs(ExternalModulator(laser, ideal, FREQUENCY)(electrical(x), context(x.size)).samples[0])
-    b = np.abs(ExternalModulator(laser, slow, FREQUENCY)(electrical(x), context(x.size)).samples[0])
+    a = np.abs(ExternalModulator(laser, ideal, FREQUENCY, drive_amplitude=0.25)(electrical(x), context(x.size)).samples[0])
+    b = np.abs(ExternalModulator(laser, slow, FREQUENCY, drive_amplitude=0.25)(electrical(x), context(x.size)).samples[0])
     assert np.max(np.abs(np.diff(b))) < np.max(np.abs(np.diff(a)))
 
 
 @pytest.mark.parametrize("channel_offset", [0.0, -75e9, 75e9])
 @pytest.mark.parametrize("channel_id", [0, 2])
 def test_output_is_optical_in_x_at_the_channel(channel_offset, channel_id):
-    mod = ExternalModulator(CWLaserConfig(), MZMConfig(), FREQUENCY, channel_offset=channel_offset)
+    mod = ExternalModulator(CWLaserConfig(), MZMConfig(), FREQUENCY, channel_offset=channel_offset, drive_amplitude=0.25)
     y = mod(electrical(np.full(64, 0.5), channel_id), context(64))
     assert (y.domain, y.n_pol, y.reference_offset, y.channel_id) == \
         (Domain.OPTICAL, 2, channel_offset, channel_id)

@@ -11,9 +11,9 @@ def thermal_density(temperature, load_resistance, noise_figure=1.0):
     """Densidade unilateral do ruído térmico, sqrt(4·k_B·T·F_n/R_L) [A/√Hz]."""
     return np.sqrt(4.0 * K_BOLTZMANN * temperature * noise_figure / load_resistance)
 
-def receiver_noise(current, sampling_rate, rng, thermal=0.0, shot=True):
+def receiver_noise(current, sampling_rate, rng, *, shot: bool, thermal=0.0):
     """Ruído de disparo e térmico [A], amostra a amostra, na banda inteira da grade. `thermal` é a
-    densidade unilateral de `thermal_density`.
+    densidade unilateral de `thermal_density` (0 = sem ruído térmico).
     """
     current = np.asarray(current, dtype=float)
     var = 0.5 * thermal ** 2 * sampling_rate * np.ones_like(current)

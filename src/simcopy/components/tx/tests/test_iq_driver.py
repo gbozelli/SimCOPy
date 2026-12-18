@@ -27,7 +27,7 @@ def context(n, sps=8):
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_raised_cosine_hits_the_symbols_at_their_centers(modulation, rolloff, n_pol):
     b = bits(modulation, n_pol=n_pol)
-    y = NyquistDriver(RS, modulation, rolloff)(b, context(128 * 8))
+    y = NyquistDriver(RS, modulation, rolloff, pulse="raised_cosine")(b, context(128 * 8))
     for p in range(n_pol):
         expected = map_bits(b.data[p], modulation)
         assert y.samples[p, ::8] == pytest.approx(expected, abs=1e-12)
@@ -37,7 +37,7 @@ def test_raised_cosine_hits_the_symbols_at_their_centers(modulation, rolloff, n_
 @pytest.mark.parametrize("sps", [4, 8])
 def test_zero_rolloff_hits_the_symbols_at_their_centers(modulation, sps):
     b = bits(modulation, sps=sps)
-    y = NyquistDriver(RS, modulation, 0.0)(b, context(128 * sps, sps))
+    y = NyquistDriver(RS, modulation, 0.0, pulse="raised_cosine")(b, context(128 * sps, sps))
     assert y.samples[0, ::sps] == pytest.approx(map_bits(b.data[0], modulation), abs=1e-12)
 
 
@@ -59,7 +59,7 @@ def test_root_raised_cosine_needs_the_matched_filter(modulation, rolloff, sps):
 @pytest.mark.parametrize("channel_id", [None, 2])
 def test_output_is_electrical_with_one_line_per_polarization(modulation, channel_id):
     b = bits(modulation, n_pol=2)
-    y = NyquistDriver(RS, modulation, 0.2, channel_id=channel_id)(b, context(128 * 8))
+    y = NyquistDriver(RS, modulation, 0.2, channel_id=channel_id, pulse="raised_cosine")(b, context(128 * 8))
     assert (y.domain, y.n_pol, y.channel_id, y.geometry) == (Domain.ELECTRICAL, 2, channel_id,
                                                               b.geometry)
 
@@ -69,7 +69,7 @@ def test_output_is_electrical_with_one_line_per_polarization(modulation, channel
 def test_unknown_modulation_is_refused(modulation, match, n_pol):
     b = bits("QPSK", n_pol=n_pol)
     with pytest.raises(SignalError, match=match):
-        NyquistDriver(RS, modulation, 0.2)(b, context(128 * 8))
+        NyquistDriver(RS, modulation, 0.2, pulse="raised_cosine")(b, context(128 * 8))
 
 
 @pytest.mark.parametrize("pulse", ["rectangular", "gaussian"])
@@ -84,11 +84,11 @@ def test_unknown_pulse_is_refused(pulse, modulation):
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_bits_per_symbol_must_match_the_modulation(modulation, geometry_of, n_pol):
     with pytest.raises(SignalError, match="bit"):
-        NyquistDriver(RS, modulation, 0.2)(bits(geometry_of, n_pol=n_pol), context(128 * 8))
+        NyquistDriver(RS, modulation, 0.2, pulse="raised_cosine")(bits(geometry_of, n_pol=n_pol), context(128 * 8))
 
 
 @pytest.mark.parametrize("extra", [1, 8, 100])
 @pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
 def test_window_must_hold_whole_symbols(extra, modulation):
     with pytest.raises(SignalError, match="inteiro de simbolos"):
-        NyquistDriver(RS, modulation, 0.2)(bits(modulation), context(128 * 8 + extra))
+        NyquistDriver(RS, modulation, 0.2, pulse="raised_cosine")(bits(modulation), context(128 * 8 + extra))

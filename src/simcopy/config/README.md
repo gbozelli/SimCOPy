@@ -69,6 +69,8 @@ O carregamento de configurações ocorre da seguinte forma:
 - carrega as configurações do sistema (frequência central, espaçamento, mux),
 - carrega as configurações da simulação.
 Carregamos de forma crescente, assim as camadas superiores da simulação já sabem exatamente o que esperar das camadas inferiores, pois o sistema precisa receber os canais e o enlace já prontos, e a simulação precisa da taxa de símbolos dos canais.
+Cada valor padrão está escrito num lugar só: na classe da configuração. 'io.py' passa à classe só as chaves que estão no arquivo (`_pick`), e o que falta fica com o padrão da classe. Um arquivo mínimo, só com o que é obrigatório, dá as mesmas configurações que as classes criadas sem argumentos. A única conversão é a da PMD, que o arquivo dá em ps/√km e a classe guarda em s/√m (`core.units.pmd_ps_sqrt_km_to_si`).
+Uma chave desconhecida é recusada em vez de descartada, em todos os níveis do canal, IMDD e coerente: `rolof: 0.3` dá erro, e não deixa o rolloff padrão valer em silêncio.
 As combinações entre variáveis são verificadas depois, em 'validation/rules.py'.
 
 ## simulation.py

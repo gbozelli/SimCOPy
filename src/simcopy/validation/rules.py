@@ -3,18 +3,14 @@ Invariantes checados na construção.
 Todos os validadores rodam e devolvem todas as violações.
 """
 from __future__ import annotations
-import numpy as np
 from ..config.system import SystemConfig
 from ..config.simulation import SimulationConfig
 from ..config.resolve import resolve
 from .base import Violation, Severity, ValidationFailed
 
-def _tx_rolloff(c) -> float:
-    return getattr(c.tx, "rolloff", 0.2)
-
 def nyquist_satisfied(system, simulation, res): # res n é necessario aqui
     v = []
-    edge = max(abs(offset) + c.symbol_rate * (1 + _tx_rolloff(c)) / 2
+    edge = max(abs(offset) + c.symbol_rate * (1 + c.tx.rolloff) / 2
                for c, offset in zip(system.channels, system.channel_offsets()))
     need = edge * simulation.broadening_margin
     half = simulation.sampling_rate / 2
@@ -41,7 +37,7 @@ def channels_do_not_overlap(system, simulation, res):
     v = []
     offs = sorted(zip(system.channel_offsets(), system.channels), key=lambda x: x[0])
     for (f1, c1), (f2, c2) in zip(offs, offs[1:]):
-        need = (c1.symbol_rate*(1+_tx_rolloff(c1)) + c2.symbol_rate*(1+_tx_rolloff(c2)))/2
+        need = (c1.symbol_rate*(1+c1.tx.rolloff) + c2.symbol_rate*(1+c2.tx.rolloff))/2
         if f2 - f1 < need:
             v.append(Violation("ChannelsDoNotOverlap", Severity.WARNING,
                 f"Canais {c1.index} e {c2.index}: espacamento {(f2-f1)/1e9:.1f} GHz "

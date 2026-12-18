@@ -70,7 +70,7 @@ def test_data_aided_receiver_end_to_end(name, sps, seed):
     x = random_su2(np.random.default_rng(seed + 10)) @ _shaped(a, sps)
     t = np.arange(x.shape[1]) / sps
     x = _awgn(np.roll(x * np.exp(2j * np.pi * 0.01 * t + 0.4j), 5, axis=1), 22.0, seed)
-    y, delay = data_aided_receiver(x, a, sps, 32)
+    y, delay = data_aided_receiver(x, a, sps, 32, taps=7, phase_window=21, block_length=64)
     assert delay == 5
     bits = np.array([demap(row, name) for row in y])
     k = BITS_PER_SYMBOL[name]
@@ -79,4 +79,4 @@ def test_data_aided_receiver_end_to_end(name, sps, seed):
 @pytest.mark.parametrize("sps", [3, 5])
 def test_data_aided_receiver_needs_even_sps(sps):
     with pytest.raises(ValueError):
-        data_aided_receiver(np.zeros((2, 2048 * sps)), np.zeros((2, 2048)), sps, 0)
+        data_aided_receiver(np.zeros((2, 2048 * sps)), np.zeros((2, 2048)), sps, 0, taps=7, phase_window=21, block_length=64)

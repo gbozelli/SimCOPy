@@ -2,7 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
-from ...config.components import ADCConfig
+from ...config.components import ADCConfig, DSPConfig
 from ...core.context import SimContext
 from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
 from ...kernels.rx.adc import sample_and_quantize
@@ -33,16 +33,10 @@ class ADC:
 
 @dataclass(frozen=True)
 class BlindReceiver:
-    """Sinal digital a 2 amostras por símbolo -> símbolos, sem os dados transmitidos."""
+    """Sinal digital a 2 amostras por símbolo -> símbolos, sem os dados transmitidos. Os
+    parâmetros do equalizador e da busca de fase vêm de `dsp`."""
     modulation: str
-    taps: int = 7
-    step_size: float = 1e-3
-    cma_iterations: int = 4
-    rde_iterations: int = 0
-    dd_iterations: int = 4
-    test_angles: int = 64
-    phase_window: int = 21
-    stokes_demux: bool = True
+    dsp: DSPConfig
     id: str = "rx.dsp"
     output_unit: ClassVar[str] = "adimensional"
 
@@ -61,10 +55,11 @@ class BlindReceiver:
         if x.samples_per_symbol != 2:
             raise SignalError(f"{self.id}: o equalizador fracionario pede 2 amostras por simbolo; "
                               f"chegaram {x.samples_per_symbol} (rx.adc.samples_per_symbol).")
-        return blind_receiver(x.samples, self.modulation, taps=self.taps, step=self.step_size,
-                              cma_passes=self.cma_iterations, rde_passes=self.rde_iterations,
-                              dd_iterations=self.dd_iterations, test_angles=self.test_angles,
-                              window=self.phase_window, stokes=self.stokes_demux)
+        d = self.dsp
+        return blind_receiver(x.samples, self.modulation, taps=d.equalizer_taps, step=d.step_size,
+                              cma_passes=d.cma_iterations, rde_passes=d.rde_iterations,
+                              dd_iterations=d.dd_iterations, test_angles=d.test_angles,
+                              window=d.phase_window, stokes=d.stokes_demux)
 
     def __call__(self, x: DigitalSignal, ctx: SimContext) -> DigitalSignal:
         return self._output(x, self._run(x)[0])

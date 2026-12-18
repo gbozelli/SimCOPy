@@ -30,10 +30,10 @@ class Fiber:
     """Configuração para propagação pelo SSFM."""
     fiber: FiberConfig
     frequency: float                  # frequencia central da banda [Hz] (beta2, gamma)
-    id: str = "fiber"
-    max_step: float = 5e3             # passo maximo do SSFM [m] (SimulationConfig.ssfm_max_step)
-    max_phase_deg: float = 0.5        # SimulationConfig.ssfm_max_phase_change_deg
-    local_error: float | None = None  # SimulationConfig.ssfm_local_error
+    id: str                           # chave do sorteio da PMD
+    max_step: float                   # passo maximo do SSFM [m] (SimulationConfig.ssfm_max_step)
+    max_phase_deg: float              # SimulationConfig.ssfm_max_phase_change_deg
+    local_error: float | None         # SimulationConfig.ssfm_local_error
     output_unit: ClassVar[str] = "sqrt(W)"
 
     @cached_property

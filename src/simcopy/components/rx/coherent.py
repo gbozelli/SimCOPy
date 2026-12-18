@@ -39,8 +39,8 @@ class CoherentFrontEnd:
     """
     photodiode: PhotodiodeConfig
     symbol_rate: float
-    id: str = "rx.frontend"
-    n_pol: int = 1
+    id: str                           # chave do sorteio do ruído
+    n_pol: int
     output_unit: ClassVar[str] = "A"
 
     def __call__(self, xs, ctx: SimContext) -> Waveform:

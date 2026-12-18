@@ -3,8 +3,11 @@ from __future__ import annotations
 import numpy as np
 from scipy.special import logsumexp
 
+# Símbolos por bloco no cálculo das métricas: limita a matriz (n, M) na memória
+CHUNK = 16384
+
 def information_rates(received, sent, points, noise_variance: float | None = None,
-                      chunk: int = 16384) -> tuple[float, float]:
+                      chunk: int = CHUNK) -> tuple[float, float]:
     """(MI, GMI) em bits por símbolo, de símbolos recebidos e transmitidos (n,), para a constelação
     `points` na ordem do valor inteiro dos bits. `noise_variance`: variância do ruído complexo;
     None = medida, mean|y − x|².

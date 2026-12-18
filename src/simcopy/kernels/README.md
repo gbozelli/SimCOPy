@@ -243,7 +243,7 @@ A \to A \, \exp\left(i \gamma \, \tfrac{8}{9} \, |A|^2 \, \Delta z_{nl}\right)
 
 com γ o coeficiente não linear. A fase cresce com a potência |A|², somando as duas polarizações. O fator 8/9 vem da equação de Manakov [7]: ao longo da fibra, a polarização é embaralhada muito mais rápido do que a não linearidade age, e a média sobre todas as polarizações dá 8/9. O fator vale também para um sinal de uma polarização só, porque quem embaralha a polarização é a fibra, não o sinal. O fator 1 (equação escalar) só vale numa fibra que mantém a polarização, e pode ser pedido ao kernel.
 
-O tamanho de cada passo é escolhido para que a fase não linear em um passo não passe de um limite (meio grau, por padrão) [8].
+O tamanho de cada passo é escolhido para que a fase não linear em um passo não passe de um limite (meio grau no padrão de `SimulationConfig.ssfm_max_phase_change_deg`) [8].
 
 ##### Método do erro local
 

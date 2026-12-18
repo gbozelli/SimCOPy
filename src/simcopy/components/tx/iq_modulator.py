@@ -18,9 +18,9 @@ class IQModulator:
     As tensões são normalizadas por V_π: cada MZM fica no nulo, e `drive_depth` é a excursão.
     """
     mzm: IQMZMConfig
-    iq: IQImpairments = IQImpairments()
-    drive_depth: float = 1.0
-    predistortion: bool = True
+    iq: IQImpairments
+    drive_depth: float
+    predistortion: bool
     id: str = "tx.modulator"
     output_unit: ClassVar[str] = "sqrt(W)"
 

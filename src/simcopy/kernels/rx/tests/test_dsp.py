@@ -35,7 +35,7 @@ def test_dispersion_compensation_inverts_fiber(length, beta2, beta3):
     n, fs = 1024, 256e9
     omega = 2 * np.pi * np.fft.fftfreq(n, 1 / fs)
     a = _shaped(_symbols("QPSK", n // 8, 1)[0], 8)
-    out = propagate(a, omega, FiberKernelParams(length, beta2, 0.0, 0.0, beta3=beta3))
+    out = propagate(a, omega, FiberKernelParams(length, beta2, 0.0, 0.0, beta3=beta3), max_step=5e3, max_phase_deg=0.5)
     h = dispersion_compensation_response(np.fft.fftfreq(n, 1 / fs), beta2 * length, 0.0, beta3 * length)
     assert np.fft.ifft(np.fft.fft(out) * h) == pytest.approx(a, abs=1e-9)
 
@@ -47,7 +47,7 @@ def test_dispersion_compensation_with_channel_offset(offset, length):
     omega = 2 * np.pi * np.fft.fftfreq(n, 1 / fs)
     a = _shaped(_symbols("QPSK", n // 16, 1)[0], 16)
     field = a * np.exp(-2j * np.pi * offset * t)
-    out = propagate(field, omega, FiberKernelParams(length, -2.17e-26, 0.0, 0.0))
+    out = propagate(field, omega, FiberKernelParams(length, -2.17e-26, 0.0, 0.0), max_step=5e3, max_phase_deg=0.5)
     mixed = out * np.exp(2j * np.pi * offset * t)
     h = dispersion_compensation_response(np.fft.fftfreq(n, 1 / fs), -2.17e-26 * length, offset)
     assert np.fft.ifft(np.fft.fft(mixed) * h) == pytest.approx(a, abs=1e-9)
@@ -126,7 +126,7 @@ def test_carrier_recovery(name, df, seed):
     a, _ = _symbols(name, 8192, seed=seed)
     k = np.arange(8192)
     y = _awgn(a * np.exp(2j * np.pi * df * k + 0.5j), 20.0, seed)
-    z, phases, offset = carrier_recovery(3.0 * y, name)
+    z, phases, offset = carrier_recovery(3.0 * y, name, test_angles=64, window=21)
     assert offset == pytest.approx(df, abs=2e-4)
     sector = 2 * np.pi / ROTATIONAL_SYMMETRY[name]
     for p in range(2):
@@ -139,7 +139,7 @@ def test_carrier_recovery(name, df, seed):
 def test_adaptive_equalizer_normalizes_power(name, seed):
     a, _ = _symbols(name, 1024, seed=seed)
     x = 5.0 * (random_su2(np.random.default_rng(seed)) @ _shaped(a, 2))
-    y = adaptive_equalizer(x, constellation(name))
+    y = adaptive_equalizer(x, constellation(name), taps=7, step=1e-3, cma_passes=4, rde_passes=0)
     assert y.shape == (2, 1024)
     assert np.mean(np.abs(y)**2, axis=1) == pytest.approx([1.0, 1.0], rel=1e-12)
 
@@ -151,7 +151,7 @@ def test_blind_receiver_end_to_end(name, seed, stokes):
     x = random_su2(np.random.default_rng(seed + 20)) @ _shaped(a, 2)
     t = np.arange(x.shape[1]) / 2
     x = _awgn(x * np.exp(2j * np.pi * 0.005 * t + 1.1j), 22.0, seed)
-    z, offset = blind_receiver(x, name, stokes=stokes)
+    z, offset = blind_receiver(x, name, stokes=stokes, taps=7, step=1e-3, cma_passes=4, rde_passes=0, dd_iterations=4, test_angles=64, window=21)
     assert offset == pytest.approx(0.005, abs=2e-4)
     y, slips, _ = align_to_transmitted(z, a, name)
     assert slips == 0
@@ -162,4 +162,4 @@ def test_blind_receiver_end_to_end(name, seed, stokes):
 @pytest.mark.parametrize("n", [101, 333])
 def test_blind_receiver_needs_even_samples(n):
     with pytest.raises(ValueError):
-        blind_receiver(np.zeros((2, n), dtype=complex), "QPSK")
+        blind_receiver(np.zeros((2, n), dtype=complex), "QPSK", taps=7, step=1e-3, cma_passes=4, rde_passes=0, dd_iterations=4, test_angles=64, window=21, stokes=True)

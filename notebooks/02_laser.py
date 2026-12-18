@@ -463,10 +463,10 @@ driver = NRZDriver(bit_rate, ElectricalFilterConfig(filter_order=4, bandwidth_fa
 x = driver(Bits(bits[None, :].astype(np.uint8), geometry), ctx)
 
 direct = DirectModulatedLaser(dataclasses.replace(config, gain_compression=params_eps.gain_compression),
-                              f0, bias_ratio=1.2, modulation_ratio=1.8)
+                              f0, bias_ratio=1.2, modulation_ratio=1.8, noise=True)
 with_noise = direct(x, ctx)
 without_noise = dataclasses.replace(direct, noise=False)(x, ctx)
-continuous = CWLaser(CWLaserConfig(power=with_noise.power, linewidth=1e6), f0)(x, ctx)
+continuous = CWLaser(CWLaserConfig(power=with_noise.power, linewidth=1e6), f0, rng_role="tx_laser_phase")(x, ctx)
 
 time = grid.time * 1e9
 field = without_noise.samples[0]

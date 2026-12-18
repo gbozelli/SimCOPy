@@ -30,7 +30,7 @@ def context(seed=1):
 @pytest.mark.parametrize("responsivity", [0.8, 1.0])
 @pytest.mark.parametrize("dark", [0.0, 10e-9])
 def test_noiseless_current_is_responsivity_times_power(power, responsivity, dark):
-    pd = Photodiode(PhotodiodeConfig(responsivity=responsivity, dark_current=dark, **QUIET), RS)
+    pd = Photodiode(PhotodiodeConfig(responsivity=responsivity, dark_current=dark, **QUIET), RS, id="rx.photodiode")
     y = pd(optical(power), context())
     assert y.samples[0].real == pytest.approx(np.full(N, responsivity * power + dark), rel=1e-9)
     assert np.all(y.samples.imag == 0.0)
@@ -43,7 +43,7 @@ def test_both_polarizations_are_detected(split, power):
     s = x.samples.copy()
     s[0] = np.sqrt((1 - split) * power)
     s[1] = np.sqrt(split * power)
-    pd = Photodiode(PhotodiodeConfig(**QUIET), RS)
+    pd = Photodiode(PhotodiodeConfig(**QUIET), RS, id="rx.photodiode")
     y = pd(x.with_samples(s), context())
     assert y.samples[0].real == pytest.approx(np.full(N, power), rel=1e-9)
 
@@ -53,7 +53,7 @@ def test_both_polarizations_are_detected(split, power):
 def test_thermal_noise_variance_is_density_squared_times_noise_bandwidth(density, bandwidth_factor):
     cfg = PhotodiodeConfig(thermal_noise_density=density, shot_noise=False,
                            bandwidth_factor=bandwidth_factor)
-    y = Photodiode(cfg, RS)(optical(1e-3), context()).samples[0].real
+    y = Photodiode(cfg, RS, id="rx.photodiode")(optical(1e-3), context()).samples[0].real
     grid = TimeGrid(FS, N)
     h = lowpass_response(grid.freq, bandwidth_factor * RS, cfg.filter_type, cfg.filter_order)
     assert np.var(y) == pytest.approx(density ** 2 * noise_bandwidth(h, grid.freq), rel=0.05)
@@ -63,7 +63,7 @@ def test_thermal_noise_variance_is_density_squared_times_noise_bandwidth(density
 @pytest.mark.parametrize("bandwidth_factor", [0.75, 1.15])
 def test_shot_noise_variance_is_2qi_times_noise_bandwidth(power, bandwidth_factor):
     cfg = PhotodiodeConfig(thermal_noise_density=0.0, bandwidth_factor=bandwidth_factor)
-    y = Photodiode(cfg, RS)(optical(power), context()).samples[0].real
+    y = Photodiode(cfg, RS, id="rx.photodiode")(optical(power), context()).samples[0].real
     grid = TimeGrid(FS, N)
     h = lowpass_response(grid.freq, bandwidth_factor * RS, cfg.filter_type, cfg.filter_order)
     expected = 2 * Q_ELECTRON * power * noise_bandwidth(h, grid.freq)
@@ -84,7 +84,7 @@ def test_noise_is_reproducible_per_seed_and_id(seed, block_id):
 @pytest.mark.parametrize("channel_id", [None, 3])
 def test_output_is_one_electrical_line(n_pol, channel_id):
     x = optical(1e-3, n_pol, channel_id)
-    y = Photodiode(PhotodiodeConfig(), RS)(x, context())
+    y = Photodiode(PhotodiodeConfig(), RS, id="rx.photodiode")(x, context())
     assert (y.domain, y.n_pol, y.channel_id, y.geometry, y.grid) == \
         (Domain.ELECTRICAL, 1, channel_id, x.geometry, x.grid)
 
@@ -92,6 +92,6 @@ def test_output_is_one_electrical_line(n_pol, channel_id):
 @pytest.mark.parametrize("n_pol", [1, 2])
 @pytest.mark.parametrize("shot", [True, False])
 def test_electrical_input_is_refused(n_pol, shot):
-    pd = Photodiode(PhotodiodeConfig(shot_noise=shot), RS)
+    pd = Photodiode(PhotodiodeConfig(shot_noise=shot), RS, id="rx.photodiode")
     with pytest.raises(SignalError, match="optical"):
         pd(optical(1e-3, n_pol, domain=Domain.ELECTRICAL), context())

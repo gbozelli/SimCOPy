@@ -15,8 +15,8 @@ from ...kernels.link.amplifier import amplify, ase_psd, nsp_from_noise_figure
 class Amplifier:
     amplifier: AmplifierConfig
     frequency: float                  # frequencia central da banda [Hz]
-    n_channels: int = 1               # pot. total = n_channels x pot. por canal (output_power)
-    id: str = "amplifier"
+    n_channels: int                   # pot. total = n_channels x pot. por canal (output_power)
+    id: str                           # chave do sorteio da ASE
     # banda ocupada pelos canais [Hz], relativa ao centro da grade (menor, maior), None = grade toda
     signal_band: tuple[float, float] | None = None
     output_unit: ClassVar[str] = "sqrt(W)"

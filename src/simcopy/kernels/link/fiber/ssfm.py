@@ -15,16 +15,23 @@ STEP_RATIO = 2.0 ** (1 / 8)
 LOCAL_ERROR_GROWTH = 2.0 ** (1 / 3)
 LOCAL_ERROR_FIRST_PHASE_DEG = 0.5
 
+# Passo mínimo [m]: o critério da fase não deixa o passo cair abaixo disso
+MIN_STEP = 1.0
+
 @dataclass(frozen=True)
 class FiberKernelParams:
     length: float
     beta2: float
     gamma: float
     alpha_np: float
-    pmd_coefficient: float = 0.0
-    correlation_length: float = 50.0
+    pmd_coefficient: float = 0.0              # 0 = sem PMD (neutro)
+    correlation_length: float | None = None   # m, obrigatório com PMD
     manakov: bool = True
-    beta3: float = 0.0                # s^3/m
+    beta3: float = 0.0                # s^3/m (0 = neutro)
+
+    def __post_init__(self):
+        if self.pmd_coefficient > 0 and self.correlation_length is None:
+            raise ValueError("com PMD (pmd_coefficient > 0), informe correlation_length")
 
 def linear_operator(omega, p: FiberKernelParams, dz: float) -> np.ndarray:
     """Parte linear (atenuação e dispersão) de um trecho dz, na frequência."""
@@ -41,8 +48,8 @@ def quantized_step(dz: float, max_step: float) -> float:
     k = np.ceil(np.log(max_step / dz) / np.log(STEP_RATIO) - 1e-9)
     return max_step / STEP_RATIO**k
 
-def propagate(field, omega, p: FiberKernelParams, rng=None,
-              max_step=5e3, max_phase_deg=0.5, min_step=1.0, positions=None,
+def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
+              max_phase_deg: float, min_step: float = MIN_STEP, positions=None,
               local_error: float | None = None):
     """
     field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
@@ -92,7 +99,8 @@ def propagate(field, omega, p: FiberKernelParams, rng=None,
                 operators.pop(next(iter(operators)))
             half = linear_operator(omega, p, dz / 2.0)
             first = half[None, :]
-            dtau = bir.dgd_for_step(p.pmd_coefficient, dz, p.correlation_length) if vec else 0.0
+            dtau = (bir.dgd_for_step(p.pmd_coefficient, dz, p.correlation_length)
+                    if vec and p.pmd_coefficient > 0 else 0.0)
             if dtau != 0.0:
                 ph = np.exp(-0.5j * omega * dtau)
                 first = np.vstack([half * ph, half * np.conj(ph)])
@@ -193,7 +201,8 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
         end = pending[0] if pending else p.length
         hh = min(h, (end - z) / 2)
         start = spectrum
-        dtau = bir.dgd_for_step(p.pmd_coefficient, 2 * hh, p.correlation_length) if vec else 0.0
+        dtau = (bir.dgd_for_step(p.pmd_coefficient, 2 * hh, p.correlation_length)
+                if vec and p.pmd_coefficient > 0 else 0.0)
         if dtau != 0.0:
             ph = np.exp(-0.5j * omega * dtau)
             start = spectrum * np.vstack([ph, np.conj(ph)])

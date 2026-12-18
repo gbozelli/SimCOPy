@@ -20,9 +20,9 @@ class NyquistDriver:
     symbol_rate: float
     modulation: str
     rolloff: float
+    pulse: str
     channel_id: int | None = None
     id: str = "tx.driver"
-    pulse: str = "raised_cosine"
     output_unit: ClassVar[str] = "adimensional"
 
     def __call__(self, bits: Bits, ctx: SimContext) -> Waveform:
