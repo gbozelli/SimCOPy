@@ -16,7 +16,7 @@ system:
           scheme: direct
           bias_ratio: 1.2                # I_b = 1,2*I_th
           modulation_ratio: 1.8          # I = I_th*(1,2 + 1,8*x), x em [0, 1]
-          laser:                         # parametros do notebook 02 (secao 9) e do 07
+          laser:                         # parametros dos notebooks 02 e 07
             cavity_length: 300.0e-6
             cavity_width: 3.0e-6
             cavity_height: 0.2e-6

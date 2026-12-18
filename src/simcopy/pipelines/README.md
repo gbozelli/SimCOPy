@@ -38,7 +38,7 @@ Ao final da simulação, são entregues as métricas (SER, BER, fator Q, SNR), a
 
 ## sweep
 
-O sweep pode ser feito quando queremos analisar uma ou mais variáveis dentro de um intervalo. Por exemplo, quando queremos analisar a variação da BER conforme a potência varia entre um valor mínimo e um valor máximo. Os cálculos também podem ser reaproveitados: se variamos um parâmetro na fibra, não precisamos calcular novamente a saída do receptor, já que ela sempre será a mesma:
+O sweep pode ser feito quando queremos analisar uma ou mais variáveis dentro de um intervalo. Por exemplo, quando queremos analisar a variação da BER conforme a potência varia entre um valor mínimo e um valor máximo. Os cálculos também podem ser reaproveitados: se variamos um parâmetro na fibra, não precisamos calcular novamente a saída do transmissor, já que ela sempre será a mesma:
 
 ```python
 from simcopy.pipelines.runner import run_file, sweep
