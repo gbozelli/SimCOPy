@@ -1,8 +1,11 @@
 import pytest
-from simcopy.config.system import (IMDDChannel, CoherentChannel, SystemConfig, LinkConfig,
-                                   SpanConfig, FiberConfig, Pol, OOK, PAM4, BPSK, QPSK, QAM16,
-                                   QAM64, CoherentTransmitter, CoherentReceiver, DSPConfig,
-                                   OpticalFilterConfig, AmplifierConfig, ADCConfig, ConfigError)
+from simcopy.config.channel import (IMDDChannel, CoherentChannel, Pol, OOK, PAM4, BPSK, QPSK,
+                                    QAM16, QAM64, CoherentTransmitter, CoherentReceiver)
+from simcopy.config import channel, components, link, system
+from simcopy.config.components import (DSPConfig, OpticalFilterConfig, ADCConfig,
+                                       ElectricalFilterConfig, PhotodiodeConfig)
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig, AmplifierConfig
+from simcopy.config.system import SystemConfig, ConfigError
 from simcopy.core.units import C_LIGHT, wavelength_to_frequency
 
 
@@ -205,3 +208,31 @@ def test_receiver_accepts_adc_rate(mode, adc_sps, lo_source):
     rx = CoherentReceiver(lo_source=lo_source, adc=ADCConfig(samples_per_symbol=adc_sps),
                           dsp=DSPConfig(mode=mode))
     assert rx.adc.samples_per_symbol == adc_sps
+
+def _public(module):
+    own = lambda v: getattr(v, "__module__", module.__name__) == module.__name__
+    return [n for n, v in vars(module).items() if not n.startswith("_") and own(v)]
+
+@pytest.mark.parametrize("module, name", [(m, n) for m in (channel, components, link)
+                                          for n in _public(m)])
+def test_system_reexports_every_class(module, name):
+    assert getattr(system, name) is getattr(module, name)
+    assert name in system.__all__
+
+@pytest.mark.parametrize("make", [
+    lambda t: ElectricalFilterConfig(filter_order=5, bandwidth_factor=0.8, filter_type=t),
+    lambda t: PhotodiodeConfig(filter_type=t),
+])
+@pytest.mark.parametrize("filter_type", ["butterworth", "Bessel", "chebyshev"])
+def test_electrical_filters_are_bessel_only(make, filter_type):
+    with pytest.raises(ConfigError, match="'bessel'"):
+        make(filter_type)
+
+@pytest.mark.parametrize("make", [
+    lambda: ElectricalFilterConfig(filter_order=5, bandwidth_factor=0.8),
+    lambda: ElectricalFilterConfig(filter_order=2, bandwidth_factor=0.75, filter_type="bessel"),
+    lambda: PhotodiodeConfig(),
+    lambda: PhotodiodeConfig(filter_type="bessel", filter_order=2),
+])
+def test_bessel_filters_are_accepted(make):
+    assert make().filter_type == "bessel"

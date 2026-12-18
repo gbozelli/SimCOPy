@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import ClassVar
 from ...config.resolve import ResolvedFiber, resolve_fiber
-from ...config.system import FiberConfig
+from ...config.link import FiberConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
 from ...kernels.ssfm import FiberKernelParams, propagate

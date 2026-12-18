@@ -13,7 +13,8 @@ from ..components.tx.laser import DirectModulatedLaser
 from ..components.tx.modulator import ExternalModulator
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
-from ..config.system import DirectModulation, IMDDChannel, SystemConfig
+from ..config.channel import DirectModulation, IMDDChannel
+from ..config.system import SystemConfig
 
 Chain = list[tuple[str, object]]                      # estagios em serie: (id, bloco)
 Pipeline = list[tuple[str, object, tuple[str, ...]]]  # (id, bloco, ids das entradas)

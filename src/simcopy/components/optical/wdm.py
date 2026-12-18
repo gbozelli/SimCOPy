@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 import numpy as np
-from ...config.system import MuxConfig, OpticalFilterConfig
+from ...config.components import OpticalFilterConfig
+from ...config.link import MuxConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, SignalGeometry, Waveform
 from ...kernels.wdm import apply_optical_filter, bandpass_response, frequency_shift

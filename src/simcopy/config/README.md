@@ -3,14 +3,14 @@
 ## Variáveis declaradas e derivadas
 
 As variáveis de configuração podem ser declaradas ou derivadas. A diferença entre elas está em quem fornece o valor, no nosso caso, o usuário ou o código.
-Variáveis declaradas são escritas pelo usuário no arquivo de configuração, ou assumem o valor padrão da classe. Ficam em 'system.py' e 'simulation.py', e podem ser de dois tipos:
+Variáveis declaradas são escritas pelo usuário no arquivo de configuração, ou assumem o valor padrão da classe. Ficam em 'components.py', 'channel.py', 'link.py', 'system.py' e 'simulation.py', e podem ser de dois tipos:
 - não-aninhadas: valor simples, como o espaçamento entre canais, a taxa de símbolos ou o comprimento da fibra,
 - aninhadas: uma configuração dentro de outra, com suas próprias variáveis, como o transmissor e o receptor dentro do canal, ou o laser dentro do transmissor.
 Uma variável aninhada continua sendo declarada. O rolloff, por exemplo, está dentro do transmissor, mas quem escreve o seu valor é o usuário. Aninhar diz onde a variável está, e não de onde vem o seu valor.
 Variáveis derivadas são calculadas pelo código a partir de outras variáveis, e o usuário nunca as escreve. Também podem ser de dois tipos:
 - intraclasse: dependem só da própria classe e das configurações aninhadas nela. Por exemplo, o comprimento de onda central, a frequência de cada canal.
 - interclasse: dependem de classes diferentes, geralmente do sistema e da simulação ao mesmo tempo. Por exemplo, as amostras por símbolo, que dependem da taxa de amostragem e da taxa de símbolos do canal, e o β₂ da fibra, que depende da frequência central do sistema.
-As derivadas interclasse ficam em 'resolve.py'. Se ficassem em 'system.py', o sistema precisaria conhecer todos os parâmetros da simulação, e vice-versa. Além disso, como as classes guardam só o que foi declarado, quando uma variável muda (o comprimento da fibra numa varredura, por exemplo) as derivadas são recalculadas, e nenhuma fica desatualizada.
+As derivadas interclasse ficam em 'resolve.py'. Se ficassem nas classes do sistema, o sistema precisaria conhecer todos os parâmetros da simulação, e vice-versa. Além disso, como as classes guardam só o que foi declarado, quando uma variável muda (o comprimento da fibra numa varredura, por exemplo) as derivadas são recalculadas, e nenhuma fica desatualizada.
 A única exceção é a taxa de amostragem: ela é interclasse, pois depende das taxas de símbolos dos canais e das amostras por símbolo, mas é calculada em 'io.py' e guardada na configuração da simulação. As amostras por símbolo do arquivo valem para o canal mais rápido, e o número de símbolos para o canal mais lento; os outros canais ficam com mais amostras por símbolo ou com mais símbolos, e a ordem dos canais não muda nada.
 
 ## io.py
@@ -82,34 +82,47 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 
 Obs: a taxa de amostragem e a janela de simulação são a exceção, pois são as únicas variáveis de simulação derivadas. Isso foi uma escolha de projeto, pois assim a realização da simulação fica mais automática.
 
-## system.py
+## Classes do sistema
 
-Declaração das configurações do sistema que dependem só da própria classe. 
-As configurações ocorrem em cascata. Aqui configuramos o sistema que será simulado, que embarca todo o resto das configurações, seguindo o diagrama denotado acima.
+Declaração das configurações do sistema que dependem só da própria classe.
+As configurações ocorrem em cascata: o sistema embarca os canais e o enlace, o canal embarca o transmissor e o receptor, e estes embarcam os componentes. As classes ficam em quatro arquivos, um por assunto, e são só classes de dados.
 
-Configurações de sistema:
-- Frequência central
-- Espaçamento entre canais
-- Configurações do multiplexador
+### components.py
 
-Configurações derivadas do sistema:
-- Configurações do canal
-- Configurações da fibra
+Configurações dos componentes:
+- lasers: `CWLaserConfig` (onda contínua) e `RateEquationLaserConfig` (modulação direta, pelas equações de taxa),
+- moduladores: `MZMConfig` (IMDD, com `vpi` e `vbias`), `IQMZMConfig` (cada MZM do modulador IQ, sempre no nulo) e `IQImpairments`,
+- fotodiodo (`PhotodiodeConfig`) e ADC (`ADCConfig`),
+- filtros: `ElectricalFilterConfig` (driver do IMDD) e `OpticalFilterConfig` (demux e mux). O filtro elétrico é sempre de Bessel,
+- DSP do receptor coerente (`DSPConfig`).
+
+### channel.py
 
 Configurações de canal:
-- Tipo: IMDD/DCS
-- Formatos de modulação
-- Polarização
-- Taxa de símbolos
-- Potência de lançamento
-- Índice do canal
-- 'Seed' da sequência de bits
+- tipo: IMDD (`IMDDChannel`) ou DCS (`CoherentChannel`),
+- formatos de modulação (`Modulation`, `IMDD_FORMATS` e `DCS_FORMATS`),
+- polarização (`Pol`),
+- taxa de símbolos,
+- potência de lançamento,
+- índice do canal,
+- 'seed' da sequência de bits.
 
-Configurações derivadas do canal:
--  Configurações do transmissor
--  Configurações do receptor
+Dentro do canal ficam o transmissor (`IMDDTransmitter`, com modulação direta ou externa, e `CoherentTransmitter`) e o receptor (`IMDDReceiver` e `CoherentReceiver`), que embarcam os componentes.
 
-As configurações de componentes são derivadas a partir das configurações derivadas do canal, denotadas acima.
+### link.py
+
+Configurações do enlace: fibra (`FiberConfig`) e birrefringência (`BirefringenceConfig`), amplificador (`AmplifierConfig`), vão (`SpanConfig`, uma fibra e o amplificador depois dela), enlace (`LinkConfig`, os vãos e o booster) e multiplexador (`MuxConfig`).
+
+### system.py
+
+Configurações de sistema (`SystemConfig`):
+- frequência central,
+- espaçamento entre canais,
+- configurações do multiplexador,
+- canais e enlace.
+
+O 'system.py' reexporta as classes dos outros três arquivos, para que os imports antigos (`from simcopy.config.system import ...`) continuem valendo por um tempo. O código do simcopy já importa de cada arquivo.
+O `ConfigError` fica em 'errors.py', que não importa nada, para que os quatro arquivos possam usá-lo sem import circular. O 'system.py' também o reexporta.
 
 ## resolve.py
 

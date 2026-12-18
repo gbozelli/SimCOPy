@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from simcopy.kernels.filters import lowpass_response, noise_bandwidth, apply_response
 
-KINDS = ["bessel", "butterworth"]
+KINDS = ["bessel"]
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -27,26 +27,25 @@ def test_response_is_hermitian(kind, order):
     h = lowpass_response(f, 20e9, kind, order)
     assert h[1:] == pytest.approx(np.conj(h[1:][::-1]), abs=1e-12)
 
-@pytest.mark.parametrize("order", [1, 2, 3, 4])
 @pytest.mark.parametrize("bandwidth", [5e9, 10e9])
-def test_butterworth_noise_bandwidth(order, bandwidth):
+def test_first_order_noise_bandwidth(bandwidth):
     f = np.fft.fftfreq(2**20, 1 / 20e12)
-    h = lowpass_response(f, bandwidth, "butterworth", order)
-    x = np.pi / (2 * order)
-    assert noise_bandwidth(h, f) == pytest.approx(bandwidth * x / np.sin(x), rel=2e-3)
+    h = lowpass_response(f, bandwidth, "bessel", 1)
+    assert noise_bandwidth(h, f) == pytest.approx(bandwidth * np.pi / 2, rel=2e-3)
 
+@pytest.mark.parametrize("n", [4096, 1000])
 @pytest.mark.parametrize("bandwidth", [5e9, 10e9])
-def test_first_order_bessel_equals_butterworth(bandwidth):
-    f = np.fft.fftfreq(4096, 1 / 1e12)
-    assert lowpass_response(f, bandwidth, "bessel", 1) == \
-        pytest.approx(lowpass_response(f, bandwidth, "butterworth", 1), abs=1e-12)
+def test_first_order_bessel_is_single_pole(n, bandwidth):
+    f = np.fft.fftfreq(n, 1 / 1e12)
+    h = lowpass_response(f, bandwidth, "bessel", 1)
+    assert h == pytest.approx(1 / (1 + 1j * f / bandwidth), abs=1e-12)
 
 @pytest.mark.parametrize("bandwidth", [1e9, 50e9])
 def test_noise_bandwidth_of_flat_response_is_half_the_grid(bandwidth):
     f = np.fft.fftfreq(1000, 1 / 1e12)
     assert noise_bandwidth(np.ones(1000), f) == pytest.approx(0.5e12, rel=1e-12)
 
-@pytest.mark.parametrize("kind", ["chebyshev", "Bessel", ""])
+@pytest.mark.parametrize("kind", ["butterworth", "chebyshev", "Bessel", ""])
 def test_unknown_filter_is_refused(kind):
     with pytest.raises(ValueError):
         lowpass_response(np.zeros(4), 1e9, kind, 2)

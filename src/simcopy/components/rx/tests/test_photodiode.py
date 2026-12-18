@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.rx.photodiode import Photodiode
-from simcopy.config.system import PhotodiodeConfig
+from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

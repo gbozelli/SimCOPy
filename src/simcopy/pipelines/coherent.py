@@ -13,7 +13,9 @@ from ..components.tx.iq_modulator import IQModulator
 from ..components.tx.laser import CWLaser
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
-from ..config.system import CoherentChannel, OpticalFilterConfig, SystemConfig
+from ..config.channel import CoherentChannel
+from ..config.components import OpticalFilterConfig
+from ..config.system import SystemConfig
 from .imdd import Pipeline, _in_series, build_link, channel_frequency
 
 LO_RNG_ROLE = "lo_laser_phase"

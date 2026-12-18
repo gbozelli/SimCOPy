@@ -3,11 +3,11 @@ import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
 from simcopy.config.simulation import SimulationConfig
-from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                                   AmplifierConfig, CoherentChannel, CoherentTransmitter,
-                                   CoherentReceiver, DSPConfig, ADCConfig, IMDDChannel,
-                                   IMDDReceiver, OpticalFilterConfig, Modulation, Pol, QPSK,
-                                   QAM16, ConfigError)
+from simcopy.config.channel import (CoherentChannel, CoherentTransmitter, CoherentReceiver,
+                                    IMDDChannel, IMDDReceiver, Modulation, Pol, QPSK, QAM16)
+from simcopy.config.components import DSPConfig, ADCConfig, OpticalFilterConfig
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig, AmplifierConfig
+from simcopy.config.system import SystemConfig, ConfigError
 from simcopy.pipelines.runner import build
 from simcopy.validation.base import Severity
 from simcopy.validation.rules import validate

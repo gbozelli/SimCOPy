@@ -9,7 +9,9 @@ from ..core.units import (beta2_from_dispersion, beta3_from_dispersion, gamma_fr
                           effective_length,
                           frequency_to_wavelength, db_per_m_to_np_per_m,
                           C_LIGHT, H_PLANCK, Q_ELECTRON)
-from .system import SystemConfig, FiberConfig, RateEquationLaserConfig
+from .components import RateEquationLaserConfig
+from .link import FiberConfig
+from .system import SystemConfig
 from .simulation import SimulationConfig
 
 @dataclass(frozen=True)

@@ -325,7 +325,7 @@ plt.show()
 
 # %%
 from simcopy.components.optical.amplifier import Amplifier
-from simcopy.config.system import AmplifierConfig
+from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
 from simcopy.core.signals import Domain, SignalGeometry, Waveform
 

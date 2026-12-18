@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from simcopy.components.optical.wdm import Demultiplexer, Multiplexer
-from simcopy.config.system import MuxConfig, OpticalFilterConfig
+from simcopy.config.components import OpticalFilterConfig
+from simcopy.config.link import MuxConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

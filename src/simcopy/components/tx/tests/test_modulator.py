@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.tx.modulator import ExternalModulator, arm_amplitudes
-from simcopy.config.system import CWLaserConfig, MZMConfig
+from simcopy.config.components import CWLaserConfig, MZMConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

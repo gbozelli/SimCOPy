@@ -33,7 +33,7 @@ from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
 from simcopy.components.rx.photodiode import Photodiode
-from simcopy.config.system import PhotodiodeConfig
+from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalGeometry, Waveform

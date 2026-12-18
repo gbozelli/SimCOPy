@@ -3,7 +3,7 @@ import pytest
 
 from simcopy.components.optical.fiber import PMD_MIN_STEPS, Fiber, fiber_kernel_params
 from simcopy.config.resolve import resolve_fiber
-from simcopy.config.system import BirefringenceConfig, FiberConfig
+from simcopy.config.link import BirefringenceConfig, FiberConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

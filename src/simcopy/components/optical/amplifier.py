@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from scipy.optimize import brentq
-from ...config.system import AmplifierConfig
+from ...config.link import AmplifierConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...core.units import db_to_lin

@@ -3,7 +3,7 @@ import pytest
 
 from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser, rate_equation_params
 from simcopy.config.resolve import resolve_rate_equation_laser
-from simcopy.config.system import CWLaserConfig, RateEquationLaserConfig
+from simcopy.config.components import CWLaserConfig, RateEquationLaserConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

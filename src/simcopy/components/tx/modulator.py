@@ -2,7 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
-from ...config.system import CWLaserConfig, MZMConfig
+from ...config.components import CWLaserConfig, MZMConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, Waveform
 from ...kernels.filters import apply_response, lowpass_response

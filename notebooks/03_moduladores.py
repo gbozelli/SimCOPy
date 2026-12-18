@@ -36,7 +36,7 @@ from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
 from simcopy.components.tx.laser import CWLaser
-from simcopy.config.system import CWLaserConfig
+from simcopy.config.components import CWLaserConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalGeometry, Waveform
@@ -311,7 +311,7 @@ print("QPSK:", np.round(qpsk, 3))
 # %%
 from simcopy.components.tx.iq_modulator import IQModulator
 from simcopy.components.tx.modulator import ExternalModulator
-from simcopy.config.system import IQMZMConfig, MZMConfig
+from simcopy.config.components import IQMZMConfig, MZMConfig
 
 ctx = SimContext(grid=grid, root_seed=1)
 laser = CWLaserConfig(power=power, linewidth=500e3)

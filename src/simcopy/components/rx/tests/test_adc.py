@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.rx.adc import ADC, BlindReceiver
-from simcopy.config.system import ADCConfig
+from simcopy.config.components import ADCConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import DigitalSignal, Domain, SignalError, SignalGeometry, Waveform

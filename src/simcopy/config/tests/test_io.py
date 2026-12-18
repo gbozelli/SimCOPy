@@ -3,8 +3,9 @@ from pathlib import Path
 import pytest
 import yaml
 from simcopy.config.io import load, _num, _center_frequency, _laser
-from simcopy.config.system import (CoherentChannel, IMDDChannel, DirectModulation,
-                                   ExternalModulation, Pol, ConfigError)
+from simcopy.config.channel import (CoherentChannel, IMDDChannel, DirectModulation,
+                                    ExternalModulation, Pol)
+from simcopy.config.system import ConfigError
 from simcopy.core.units import C_LIGHT, dbm_to_w
 
 DATA = Path(__file__).parent / "test_files_yaml"
@@ -231,7 +232,7 @@ def test_minimal_coherent_channel_uses_defaults(path):
     ("pol.name", "SP"),
     ("launch_power", 1e-3),
     ("tx.rolloff", 0.3),
-    ("tx.driver.filter_type", "butterworth"),
+    ("tx.driver.filter_type", "bessel"),
     ("tx.driver.filter_order", 5),
     ("tx.driver.bandwidth_factor", 0.8),
     ("tx.frontend.scheme", "external"),
@@ -324,6 +325,9 @@ LASER = yaml.safe_load((DATA / "imdd_direta.yaml").read_text(encoding="utf-8"))[
     ({"rx": {"optical_filter": {"bandwidth": 30e9, "filter_type": "rectangular", "order": 3}}},
      r"\['order'\]"),
     ({"rx": {"photodetector": {}}}, r"\['photodetector'\]"),
+    ({"tx": {"driver": {"filter_type": "butterworth", "filter_order": 5,
+                        "bandwidth_factor": 0.8}}}, "'bessel'"),
+    ({"rx": {"photodiode": {"filter_type": "butterworth"}}}, "'bessel'"),
 ])
 def test_imdd_refuses_invalid(tmp_path, channel, message):
     base = {"index": 0, "kind": "imdd", "modulation": "OOK", "symbol_rate": 10e9, "seed": 0}

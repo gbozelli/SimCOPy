@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
-from ...config.system import PhotodiodeConfig
+from ...config.components import PhotodiodeConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...kernels.coherent import hybrid_90

@@ -4,7 +4,7 @@
 
 A etapa de validação olha uma variável, ou uma classe, de cada vez (inclui checagem de tipo, faixa de valores, campos obrigatórios, configurações discrepantes), e se as configurações fazem sentido e não geram divergências.
 A etapa de validação vê se esse sistema pode ser simulado com essas configurações, e se o resultado vai ser confiável. Para isso ela olha combinações entre classes diferentes, quase sempre usando as variáveis derivadas de 'resolve.py'. Por exemplo, para saber se a banda dos canais cabe na taxa de amostragem, é preciso conhecer a taxa de símbolos e o fator rolloff de cada canal, o espaçamento (sistema) e a taxa de amostragem (simulação).
-Essas regras não podem ficar nas classes de 'system.py' ou 'simulation.py', pois o sistema precisaria conhecer a simulação, e vice-versa.
+Essas regras não podem ficar nas classes do sistema ('config/system.py' e os arquivos que ele usa) ou da simulação ('config/simulation.py'), pois o sistema precisaria conhecer a simulação, e vice-versa.
 Diferente da checagem da configuração, a validação não para na primeira violação. Todas as regras rodam, e todas as violações são devolvidas de uma vez, cada uma com:
 - a regra que a encontrou,
 - erro ou aviso,

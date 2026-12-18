@@ -3,7 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
-from ...config.system import ElectricalFilterConfig
+from ...config.components import ElectricalFilterConfig
 from ...core.context import SimContext
 from ...core.signals import Bits, Domain, SignalError, Waveform
 from ...kernels.electrical import nrz, pam_drive_levels

@@ -46,7 +46,7 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 
 from simcopy.components.tx.laser import rate_equation_params
 from simcopy.config.resolve import resolve_rate_equation_laser
-from simcopy.config.system import RateEquationLaserConfig
+from simcopy.config.components import RateEquationLaserConfig
 from simcopy.core.units import C_LIGHT, Q_ELECTRON, facet_power
 from simcopy.kernels.laser.cw import cw_field
 from simcopy.kernels.laser.rate_equations import gain, integrate, steady_state
@@ -449,7 +449,7 @@ print(f"maior diferença na variância: {np.max(np.abs(measured / expected - 1))
 # %%
 from simcopy.components.tx.imdd_driver import NRZDriver
 from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser
-from simcopy.config.system import CWLaserConfig, ElectricalFilterConfig
+from simcopy.config.components import CWLaserConfig, ElectricalFilterConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Bits, SignalGeometry

@@ -4,15 +4,15 @@ import json
 from typing import Any
 import yaml
 from ..core.units import C_LIGHT, dbm_to_w
-from .system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                     BirefringenceConfig, AmplifierConfig, CoherentChannel,
-                     IMDDChannel, CoherentTransmitter, CoherentReceiver, DSPConfig,
-                     IMDDTransmitter, IMDDReceiver, DirectModulation,
-                     ExternalModulation, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
-                     PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
-                     ElectricalFilterConfig, OpticalFilterConfig, MuxConfig, Pol,
-                     DCS_FORMATS, IMDD_FORMATS,
-                     ConfigError)
+from .channel import (CoherentChannel, IMDDChannel, CoherentTransmitter, CoherentReceiver,
+                      IMDDTransmitter, IMDDReceiver, DirectModulation, ExternalModulation, Pol,
+                      DCS_FORMATS, IMDD_FORMATS)
+from .components import (DSPConfig, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
+                         PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
+                         ElectricalFilterConfig, OpticalFilterConfig)
+from .link import (LinkConfig, SpanConfig, FiberConfig, BirefringenceConfig, AmplifierConfig,
+                   MuxConfig)
+from .system import SystemConfig, ConfigError
 from .simulation import SimulationConfig
 
 _INT_KEYS = {"index", "seed", "s21_order", "filter_order", "samples_per_symbol",

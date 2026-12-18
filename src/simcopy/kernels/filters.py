@@ -5,15 +5,12 @@ from scipy import signal
 
 def lowpass_response(freq, bandwidth, kind, order):
     """Resposta H(f) de um passa-baixas analógico com −3 dB em `bandwidth` [Hz], no eixo da FFT
-    `freq` [Hz]. kind = "bessel" ou "butterworth".
+    `freq` [Hz]. kind = "bessel", o único: fase quase linear, sem sobressinal no pulso.
     """
     wn = 2 * np.pi * bandwidth
-    if kind == "bessel":
-        b, a = signal.bessel(order, wn, analog=True, norm="mag")
-    elif kind == "butterworth":
-        b, a = signal.butter(order, wn, analog=True)
-    else:
+    if kind != "bessel":
         raise ValueError(f"filtro desconhecido: {kind!r}")
+    b, a = signal.bessel(order, wn, analog=True, norm="mag")
     return signal.freqs(b, a, 2 * np.pi * np.asarray(freq))[1]
 
 def noise_bandwidth(response, freq):

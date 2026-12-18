@@ -3,7 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from ...config.system import CWLaserConfig, RateEquationLaserConfig
+from ...config.components import CWLaserConfig, RateEquationLaserConfig
 from ...config.resolve import ResolvedRateEquationLaser, resolve_rate_equation_laser
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform

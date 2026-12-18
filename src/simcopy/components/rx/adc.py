@@ -2,7 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
-from ...config.system import ADCConfig
+from ...config.components import ADCConfig
 from ...core.context import SimContext
 from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
 from ...kernels.adc import sample_and_quantize

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from simcopy.config.system import DCS_FORMATS, SQUARE_QAM_FORMATS
+from simcopy.config.channel import DCS_FORMATS, SQUARE_QAM_FORMATS
 from simcopy.kernels.mapping import (BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY, SQUARE_QAM,
                                      gray_to_index, index_to_gray, pam_levels, pam_decide,
                                      constellation, map_bits, demap, nearest_points,

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.tx.imdd_driver import NRZDriver
-from simcopy.config.system import ElectricalFilterConfig
+from simcopy.config.components import ElectricalFilterConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Bits, Domain, SignalError, SignalGeometry
@@ -51,7 +51,7 @@ def test_last_level_is_held_until_the_end_of_the_window(bits_per_symbol, extra):
     assert y[32 * sps:] == pytest.approx(np.full(extra, y[32 * sps - 1]), abs=0, rel=0)
 
 
-@pytest.mark.parametrize("kind, order", [("bessel", 4), ("bessel", 2), ("butterworth", 5)])
+@pytest.mark.parametrize("kind, order", [("bessel", 4), ("bessel", 2), ("bessel", 5)])
 @pytest.mark.parametrize("bits_per_symbol", [1, 2])
 def test_filter_keeps_the_mean_and_smooths(kind, order, bits_per_symbol):
     sps = 16

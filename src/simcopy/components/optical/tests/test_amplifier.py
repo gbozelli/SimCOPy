@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.optical.amplifier import Amplifier
-from simcopy.config.system import AmplifierConfig
+from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform

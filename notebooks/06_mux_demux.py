@@ -29,7 +29,7 @@ from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
 from simcopy.components.optical.wdm import Demultiplexer, Multiplexer
-from simcopy.config.system import OpticalFilterConfig
+from simcopy.config.components import OpticalFilterConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalGeometry, Waveform

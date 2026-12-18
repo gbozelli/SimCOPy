@@ -4,10 +4,11 @@ import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
 from simcopy.config.simulation import SimulationConfig
-from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                                   AmplifierConfig, CoherentChannel, CoherentTransmitter,
-                                   CoherentReceiver, DSPConfig, ADCConfig, Pol,
-                                   IMDDChannel, IMDDReceiver, OpticalFilterConfig)
+from simcopy.config.channel import (CoherentChannel, CoherentTransmitter, CoherentReceiver, Pol,
+                                    IMDDChannel, IMDDReceiver)
+from simcopy.config.components import DSPConfig, ADCConfig, OpticalFilterConfig
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig, AmplifierConfig
+from simcopy.config.system import SystemConfig
 from simcopy.validation import rules
 from simcopy.validation.base import Severity, Violation, ValidationFailed
 
