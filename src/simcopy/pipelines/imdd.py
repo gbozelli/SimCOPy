@@ -45,7 +45,7 @@ def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfi
 
 def build_imdd_rx(channel: IMDDChannel, rc: ResolvedChannel,
                   simulation: SimulationConfig) -> Chain:
-    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos (duvida 6): o ruido
+    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos: o ruido
     entra se o dispositivo e a simulacao o pedem."""
     p = f"ch{channel.index}.rx"
     chain: Chain = []

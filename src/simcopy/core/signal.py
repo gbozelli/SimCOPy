@@ -82,7 +82,7 @@ class SignalGeometry:
         if self.n_pol not in (1, 2):
             raise SignalError(f"n_pol deve ser 1 ou 2, recebido {self.n_pol}")
         if self.samples_per_symbol < 1:
-            raise SignalError("samples_per_symbol deve ser inteiro >= 1 ([D-4])")
+            raise SignalError("samples_per_symbol deve ser inteiro >= 1")
 
     @property
     def n_bits(self):

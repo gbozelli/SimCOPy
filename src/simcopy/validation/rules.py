@@ -29,7 +29,7 @@ def integer_samples_per_symbol(system, simulation, res):
         if abs(r - round(r)) > 1e-9:
             v.append(Violation("IntegerSamplesPerSymbol", Severity.ERROR,
                 f"Canal {c.index}: fs/Rs = {r:.6f} nao e inteiro.",
-                f"[D-4] exige fs multiplo inteiro de todos os baud rates. "
+                f"fs tem de ser multiplo inteiro de todas as taxas de simbolos. "
                 f"fs = {c.symbol_rate*round(r)/1e9:.2f} GHz resolveria."))
     return v
 
@@ -50,7 +50,7 @@ def fft_size_is_efficient(system, simulation, res):
     if n & (n - 1):
         return [Violation("FFTSizeIsEfficient", Severity.WARNING,
             f"N = {n} nao e potencia de 2.",
-            "GreatestPrimeFactorLimit = 2 no VPI; ativar force_power_of_two.")]
+            "A FFT e mais rapida com potencia de 2; ativar force_power_of_two.")]
     return []
 
 def ssfm_step_resolves_nonlinearity(system, simulation, res):

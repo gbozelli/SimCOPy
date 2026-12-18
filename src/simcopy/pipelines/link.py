@@ -19,7 +19,7 @@ def signal_band(system: SystemConfig) -> tuple[float, float]:
     """Banda ocupada pelos canais [Hz], relativa ao centro da grade: do canal mais baixo ao mais
     alto, com uma margem de meio espacamento de canal ou de uma taxa de simbolos, a que for maior
     (cobre o lobulo principal de um sinal NRZ). E a banda em que o amplificador controlado por
-    potencia mede a entrada (duvida 24, resposta de 2026-11-16)."""
+    potencia mede a entrada."""
     offsets = system.channel_offsets()
     margin = max(system.channel_spacing / 2.0, max(c.symbol_rate for c in system.channels))
     return (min(offsets) - margin, max(offsets) + margin)

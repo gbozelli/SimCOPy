@@ -3,21 +3,23 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from .system import ConfigError
+from .levels import advanced, development
 
 @dataclass(frozen=True)
 class SimulationConfig:
-    sampling_rate: float
-    simulation_window: float              # s
-    root_seed: int = 0
-    ssfm_max_step: float = 5e3            # m
-    ssfm_max_phase_change_deg: float = 0.5
+    sampling_rate: float = advanced()
+    simulation_window: float = advanced()    # s
+    root_seed: int = advanced(0)
+    ssfm_max_step: float = development(5e3)  # m
+    ssfm_max_phase_change_deg: float = development(0.5)
     # tolerância do método do erro local; None = passo pela fase não linear
-    ssfm_local_error: float | None = None
-    force_power_of_two: bool = True
-    broadening_margin: float = 1.2  # multiplica a borda da grade WDM
-    shot_noise: bool = True
-    thermal_noise: bool = True
-    mutual_information: bool = True  # MI e GMI dos canais coerentes ('chN.information')
+    ssfm_local_error: float | None = development(None)
+    force_power_of_two: bool = development(True)
+    broadening_margin: float = development(1.2)  # multiplica a borda da grade WDM
+    shot_noise: bool = development(True)
+    thermal_noise: bool = development(True)
+    # MI e GMI dos canais coerentes ('chN.information')
+    mutual_information: bool = advanced(True)
 
     def __post_init__(self):
         if self.ssfm_local_error is not None and self.ssfm_local_error <= 0:

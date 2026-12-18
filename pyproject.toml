@@ -30,6 +30,12 @@ addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 92
+src = ["src"]
+
+[tool.ruff.lint.flake8-bugbear]
+# os niveis dos parametros (config/levels.py) devolvem um dataclasses.field
+extend-immutable-calls = ["simcopy.config.levels.basic", "simcopy.config.levels.advanced",
+                          "simcopy.config.levels.development"]
 
 [tool.importlinter]
 root_package = "simcopy"

@@ -128,6 +128,15 @@ Configurações de sistema (`SystemConfig`):
 O 'system.py' reexporta as classes dos outros três arquivos, para que os imports antigos (`from simcopy.config.system import ...`) continuem valendo por um tempo. O código do simcopy já importa de cada arquivo.
 O `ConfigError` fica em 'errors.py', que não importa nada, para que os quatro arquivos possam usá-lo sem import circular. O 'system.py' também o reexporta.
 
+## levels.py
+
+Tudo nas classes de configuração chega pelo arquivo, mas nem tudo convém à interface. Cada campo leva um nível em `metadata["nivel"]`, dado pelas funções `basic`, `advanced` e `development`, que fazem o mesmo que `field` e guardam o nível:
+- básico: o que muda em todo cenário, como a potência, a taxa de símbolos, o formato, o comprimento da fibra, o ganho e a figura de ruído do amplificador,
+- avançado: o modelo de cada componente, como o rolloff, a banda e a ordem dos filtros, os desequilíbrios IQ, o oscilador local e as iterações do DSP,
+- desenvolvimento: só pelo arquivo, como o DSP com os símbolos conhecidos, a pré-distorção, a separação por Stokes, as chaves de ruído e os passos do SSFM.
+
+Nada é apagado: o arquivo aceita os três níveis. `level(classe, campo)` devolve o nível de um campo, e `fields_up_to(classe, nível)` os campos que a interface mostra até aquele nível, na ordem da classe. Os campos que guardam outra configuração (o transmissor dentro do canal, por exemplo) também têm nível, o da seção que a interface abre. O `driver = None` do IMDD (NRZ sem filtro) não tem nível próprio: o campo é avançado, e o `None` só vem pelo arquivo.
+
 ## resolve.py
 
 Resolve algumas configurações derivadas que dependem tanto de configurações do sistema quando da simulação, ou seja, configurações entre classes, por isso não podem ser calculadas nos arquivos acima. Incluem:
