@@ -244,6 +244,13 @@ def test_dgd_rms_follows_sqrt_length(length):
     tau = _dgd(length, 200, max_step=1e3)
     assert np.sqrt(np.mean(tau**2)) == pytest.approx(D_P * np.sqrt(length), abs=0, rel=0.10)
 
+@pytest.mark.parametrize("length", [10e3, 20e3])
+def test_coefficient_is_the_rms_dgd_convention(length):
+    tau = _dgd(length, 400, max_step=1e3)
+    assert np.mean(tau) == pytest.approx(np.sqrt(8 / (3 * np.pi)) * D_P * np.sqrt(length),
+                                         abs=0, rel=0.08)
+    assert np.sqrt(np.mean(tau**2)) == pytest.approx(D_P * np.sqrt(length), abs=0, rel=0.08)
+
 @pytest.mark.parametrize("step", [1000.0, 50.0, 5.0])
 def test_dgd_does_not_depend_on_step(step):
     tau = _dgd(2e3, 200, max_step=step)

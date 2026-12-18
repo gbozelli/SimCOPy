@@ -38,6 +38,7 @@ def dgd_for_step(pmd_coefficient: float, step: float,
     Entre seções a orientação é sorteada a cada seção, e DGD cresce com a raiz do passo:
       passo <  L_c : dtau = D_PMD * passo / sqrt(L_c)   (linear dentro da seção)
       passo >= L_c : dtau = D_PMD * sqrt(passo)         (passeio aleatório)
+    D_PMD é o coeficiente pelo DGD rms: depois de L, o DGD rms da fibra é D_PMD * sqrt(L).
     """
     return pmd_coefficient * step / np.sqrt(max(step, correlation_length))
 

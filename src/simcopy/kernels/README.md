@@ -348,6 +348,8 @@ O DGD de cada passo depende do tamanho do passo em relação a L_c [4, 5]. Dentr
 
 com D_PMD o coeficiente de PMD da fibra.
 
+O coeficiente é definido pelo DGD rms: depois de um comprimento L, o DGD rms da fibra é D_PMD·√L. O DGD segue a distribuição de Maxwell, em que o médio é √(8/(3π)) ≈ 0,921 do rms, e folhas de dados de fibra, o BIFROST e Gordon e Kogelnik [5] definem o coeficiente pelo DGD médio. Um valor tirado de uma folha de dados passa para a convenção do simcopy multiplicado por √(3π/8) ≈ 1,085, com `pmd_mean_to_rms` de 'core/units.py'; sem isso, o DGD médio simulado sai 8% menor que o da fibra.
+
 Um passo maior que L_c cruza várias fronteiras, mas recebe uma rotação só. O DGD dele é D_PMD·√Δz, o valor rms das várias seções que ele cobre. Então, com passos maiores que L_c, o número de seções independentes é o número de passos. Com poucas seções, o DGD total não tem a distribuição maxwelliana esperada, e por isso o bloco da fibra limita o passo a um décimo do comprimento quando há PMD.
 
 O DGD é aplicado na frequência, adiantando uma polarização e atrasando a outra em metade do atraso:

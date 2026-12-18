@@ -215,7 +215,9 @@ class CoherentReceiver:
 
 @dataclass(frozen=True)
 class BirefringenceConfig:
-    pmd_coefficient: float = 0.1e-12 / 31.62     # s/sqrt(m) = 0,1 ps/sqrt(km)
+    # s/sqrt(m) = 0,1 ps/sqrt(km), pelo DGD rms: depois de L, o DGD rms é D·√L. Folhas de dados
+    # dão o coeficiente pelo DGD médio, que passa para o rms com core.units.pmd_mean_to_rms.
+    pmd_coefficient: float = 0.1e-12 / 31.62
     correlation_length: float = 50.0             # m
     enabled: bool = True
 
