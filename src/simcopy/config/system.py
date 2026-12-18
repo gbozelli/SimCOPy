@@ -13,7 +13,7 @@ from .channel import (BPSK, DCS_FORMATS, IMDD_FORMATS, OOK, PAM4, QAM16, QAM64, 
                       IMDDReceiver, IMDDTransmitter, Modulation, Pol)
 from .components import (ADCConfig, CWLaserConfig, DSPConfig, ElectricalFilterConfig,
                          IQImpairments, IQMZMConfig, MZMConfig, OpticalFilterConfig,
-                         PhotodiodeConfig, RateEquationLaserConfig)
+                         PhotodiodeConfig, PolarizationBeamConfig, RateEquationLaserConfig)
 from .errors import ConfigError
 from .link import (AmplifierConfig, BirefringenceConfig, FiberConfig, LinkConfig, MuxConfig,
                    SpanConfig)
@@ -54,6 +54,7 @@ __all__ = [
     "OpticalFilterConfig",
     "PhotodiodeConfig",
     "Pol",
+    "PolarizationBeamConfig",
     "RateEquationLaserConfig",
     "SpanConfig",
     "SystemConfig",

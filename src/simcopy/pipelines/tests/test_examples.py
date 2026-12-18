@@ -13,15 +13,16 @@ EXAMPLES = Path(__file__).resolve().parents[4] / "examples"
 SLOW = {"400zr_4ch_75ghz.yaml", "imdd_ook_dml.json", "imdd_ook_dml.yaml"}
 IMDD_TX = ["tx.bits", "tx.mapper", "tx.driver"]
 COHERENT_TX = ["tx.bits", "tx.mapper", "tx.driver", "tx.laser", "tx.modulator", "tx.power"]
-WITH_DSP = ["rx.lo", "rx.frontend", "rx.cd", "rx.filter", "rx.dsp", "rx.demapper", "information",
-            "measure"]
+DUAL_TX = ["tx.bits", "tx.mapper", "tx.driver", "tx.laser", "tx.modulator", "tx.pbc", "tx.power"]
+WITH_DSP = ["rx.pbs", "rx.lo", "rx.frontend", "rx.cd", "rx.filter", "rx.dsp", "rx.demapper",
+            "information", "measure"]
 EXPECTED = {
-    "400zr_4ch_75ghz.yaml": (4, COHERENT_TX[:-1], ["mux", "link.booster", "link.span0.fiber"],
-                             ["rx.demux", "rx.lo", "rx.frontend", "rx.cd", "rx.adc", "rx.dsp",
-                              "rx.aligner", "rx.demapper", "information", "measure"]),
+    "400zr_4ch_75ghz.yaml": (4, DUAL_TX[:-1], ["mux", "link.booster", "link.span0.fiber"],
+                             ["rx.demux", "rx.pbs", "rx.lo", "rx.frontend", "rx.cd", "rx.adc",
+                              "rx.dsp", "rx.aligner", "rx.demapper", "information", "measure"]),
     "coerente_bpsk.yaml": (1, COHERENT_TX, [], ["rx.lo", "rx.frontend", "information", "measure"]),
-    "coerente_dp16qam.yaml": (1, COHERENT_TX, [], WITH_DSP),
-    "coerente_dp64qam.yaml": (1, COHERENT_TX, [], WITH_DSP),
+    "coerente_dp16qam.yaml": (1, DUAL_TX, [], WITH_DSP),
+    "coerente_dp64qam.yaml": (1, DUAL_TX, [], WITH_DSP),
     "coerente_qpsk.yaml": (1, COHERENT_TX, [], ["rx.lo", "rx.frontend", "information", "measure"]),
     "imdd_ook_dml.json": (1, IMDD_TX + ["tx.laser"], ["link.span0.fiber"],
                           ["rx.photodiode", "measure"]),

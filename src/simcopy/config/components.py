@@ -58,6 +58,20 @@ class IQImpairments:
     gain_imbalance_db: float = 0.0       # ganho do braço Q em relacao ao I
 
 @dataclass(frozen=True)
+class PolarizationBeamConfig:
+    """Divisor ou combinador de feixe por polarização. O padrão é ideal."""
+    angle_deg: float = 0.0                # eixos do componente em relação a X e Y
+    extinction_ratio_db: float = float("inf")   # potência do eixo certo / do outro, em cada porta
+    insertion_loss_db: float = 0.0
+
+    def __post_init__(self):
+        if self.extinction_ratio_db <= 0.0:
+            raise ConfigError(f"extinction_ratio_db = {self.extinction_ratio_db}: tem de ser "
+                              f"positiva (inf = ideal).")
+        if self.insertion_loss_db < 0.0:
+            raise ConfigError(f"insertion_loss_db = {self.insertion_loss_db}: tem de ser >= 0.")
+
+@dataclass(frozen=True)
 class PhotodiodeConfig:
     responsivity: float = 1.0                    # A/W
     thermal_noise_density: float = 5.76e-12

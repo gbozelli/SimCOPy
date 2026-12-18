@@ -96,6 +96,7 @@ Configurações dos componentes:
 - lasers: `CWLaserConfig` (onda contínua) e `RateEquationLaserConfig` (modulação direta, pelas equações de taxa),
 - moduladores: `MZMConfig` (IMDD, com `vpi` e `vbias`), `IQMZMConfig` (cada MZM do modulador IQ, sempre no nulo) e `IQImpairments`,
 - fotodiodo (`PhotodiodeConfig`) e ADC (`ADCConfig`),
+- divisor e combinador de feixe por polarização (`PolarizationBeamConfig`, com ângulo, razão de extinção e perda de inserção), nas chaves `pbs` do receptor e `pbc` do transmissor coerentes. O padrão é ideal,
 - filtros: `ElectricalFilterConfig` (driver do IMDD) e `OpticalFilterConfig` (demux e mux). O filtro elétrico é sempre de Bessel,
 - DSP do receptor coerente (`DSPConfig`).
 

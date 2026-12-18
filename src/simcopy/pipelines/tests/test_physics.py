@@ -111,3 +111,26 @@ def test_inner_channels_are_worse_with_narrow_spacing(spacing, seed):
                                   ("simulation.root_seed", seed))
     q = [run(system, simulation).metrics[i].q for i in range(4)]
     assert max(q[1], q[2]) < min(q[0], q[3])
+
+
+@pytest.mark.parametrize("path", ["channels[0].rx.pbs.angle_deg", "channels[0].tx.pbc.angle_deg"])
+@pytest.mark.parametrize("angle", [45.0, 30.0])
+def test_dsp_undoes_a_rotated_polarization_splitter(path, angle):
+    system, simulation = scenario("coerente_dp16qam.yaml", 4096)
+    ideal = run(system, simulation).metrics[0]
+    rotated, _ = with_value(system, simulation, path, angle)
+    assert run(rotated, simulation).metrics[0].snr_db == pytest.approx(ideal.snr_db, abs=0.3)
+
+
+@pytest.mark.parametrize("grid_sps", [9, 12, 15])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_blind_receiver_works_with_a_fractional_adc_ratio(grid_sps, seed):
+    system, simulation = scenario("coerente_dp16qam.yaml", 4096, ("simulation.root_seed", seed))
+    c = system.channels[0]
+    blind = dataclasses.replace(c.rx, dsp=dataclasses.replace(c.rx.dsp, mode="blind",
+                                                              phase_window=81))
+    system = dataclasses.replace(system, channels=(dataclasses.replace(c, rx=blind),))
+    simulation = dataclasses.replace(simulation, force_power_of_two=False)
+    reference = run(system, simulation).metrics[0]
+    fractional = dataclasses.replace(simulation, sampling_rate=grid_sps * c.symbol_rate)
+    assert run(system, fractional).metrics[0].snr_db == pytest.approx(reference.snr_db, abs=0.3)

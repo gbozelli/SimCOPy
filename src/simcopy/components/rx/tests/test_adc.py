@@ -6,6 +6,7 @@ from simcopy.config.components import ADCConfig, DSPConfig
 from simcopy.core.context import SimContext
 from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.common.mapping import map_bits, nearest_points
+from simcopy.kernels.rx.adc import resample
 from simcopy.kernels.tx.pulse_shaping import raised_cosine_response, shape_pulses
 
 RS = 32e9
@@ -61,12 +62,14 @@ def test_output_keeps_identity_at_the_dsp_rate(grid_sps, n_pol, channel_id):
     assert y.geometry.n_symbols == x.geometry.n_symbols
 
 
-@pytest.mark.parametrize("grid_sps,adc_sps", [(8, 3), (6, 4), (4, 8)])
-@pytest.mark.parametrize("bits", [0, 12])
-def test_grid_rate_must_be_a_multiple_of_the_adc_rate(grid_sps, adc_sps, bits):
+@pytest.mark.parametrize("grid_sps,adc_sps", [(8, 3), (6, 4), (4, 8), (15, 2)])
+@pytest.mark.parametrize("offset", [0, 5])
+def test_fractional_rate_is_resampled(grid_sps, adc_sps, offset):
     x = electrical(grid_sps)
-    with pytest.raises(SignalError, match="multiplo"):
-        ADC(ADCConfig(adc_sps, bits), RS)(x, context(x))
+    y = ADC(ADCConfig(adc_sps, 0), RS, offset)(x, context(x))
+    expected = resample(np.roll(x.samples, -offset, axis=1), N_SYMBOLS * adc_sps)
+    assert y.samples == pytest.approx(expected, abs=0)
+    assert y.grid == TimeGrid(adc_sps * RS, N_SYMBOLS * adc_sps)
 
 
 @pytest.mark.parametrize("bits", [0, 12])

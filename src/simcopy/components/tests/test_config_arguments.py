@@ -2,6 +2,8 @@ import inspect
 import pytest
 from simcopy.components.link.amplifier import Amplifier
 from simcopy.components.link.fiber import Fiber
+from simcopy.components.link.polarization import (PolarizationBeamCombiner,
+                                                  PolarizationBeamSplitter)
 from simcopy.components.measurement.aligner import TransmittedAligner
 from simcopy.components.measurement.meters import (BlindMeter, CoherentMeter, InformationMeter,
                                                   OOKMeter, PAMMeter, SymbolMeter)
@@ -25,6 +27,8 @@ FROM_CONFIG = [
     (Fiber, ("fiber", "frequency", "id", "max_step", "max_phase_deg", "local_error")),
     (Amplifier, ("amplifier", "frequency", "n_channels", "id")),
     (Photodiode, ("photodiode", "symbol_rate", "id")),
+    (PolarizationBeamSplitter, ("pbs",)),
+    (PolarizationBeamCombiner, ("pbc",)),
     (CoherentFrontEnd, ("photodiode", "symbol_rate", "id", "n_pol")),
     (CWLaser, ("laser", "frequency", "rng_role")),
     (DirectModulatedLaser, ("laser", "frequency", "bias_ratio", "modulation_ratio", "noise")),

@@ -323,6 +323,18 @@ O DGD é aplicado na frequência, adiantando uma polarização e atrasando a out
 
 A rotação é aplicada no tempo.
 
+### polarization.py
+
+As matrizes de Jones do divisor e do combinador de feixe por polarização. O campo é primeiro levado aos eixos do componente, girados de θ, e depois passa pela matriz das portas, com o vazamento ε da razão de extinção (ER, em dB) e a transmissão t da perda de inserção (IL, em dB):
+
+```math
+R(\theta) = \begin{pmatrix} \cos\theta & \sin\theta \\ -\sin\theta & \cos\theta \end{pmatrix}, \qquad
+M = t \begin{pmatrix} 1 & \varepsilon \\ \varepsilon & 1 \end{pmatrix}, \qquad
+\varepsilon = 10^{-\mathrm{ER}/20}, \quad t = 10^{-\mathrm{IL}/20}
+```
+
+O divisor aplica M R ao campo, e o combinador aplica Rᵀ M às portas. Com ER infinito e IL nula, M é a identidade, e o combinador desfaz o divisor de mesmo ângulo.
+
 ### amplifier.py
 
 Amplificador concentrado: a saída é o campo multiplicado por √G mais a emissão espontânea amplificada (ASE), um ruído branco gaussiano em toda a banda da simulação, como no professor [15]. A densidade da ASE em cada polarização e a figura de ruído são [9, Eq. 7.2.11 e 7.2.15]:
@@ -418,6 +430,8 @@ O quantizador é uniforme e simétrico. Com b bits e faixa de −F a +F, são 2^
 ```
 
 Cada bit a mais ganha 6 dB. A fórmula só vale sem ceifamento: num sinal gaussiano com F = 4s, o erro do ceifamento já supera o de quantização com 12 bits.
+
+Quando a taxa da grade não é um múltiplo da taxa do conversor, as amostras não caem em cima das da grade, e o conversor reamostra o sinal pela FFT (`resample`): o espectro da janela inteira é cortado na metade da nova taxa e volta ao tempo com o novo número de amostras. A janela e o instante da primeira amostra não mudam. É exato para um sinal limitado em banda abaixo da metade da taxa de saída, o que vale depois do filtro do fotodiodo, e o que passa dessa banda é descartado, como faria um filtro anti-aliasing ideal.
 
 ### dsp.py
 

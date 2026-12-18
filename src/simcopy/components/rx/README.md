@@ -51,7 +51,7 @@ Os dois blocos rodam na taxa do DSP, num sinal separado da grade da simulação,
 
 ### Conversor analógico-digital
 
-Pega uma amostra a cada tantas da grade, até chegar às amostras por símbolo do conversor, a partir de um deslocamento escolhido. A grade precisa ter um múltiplo das amostras do conversor. Não há recuperação de relógio, porque o equalizador fracionário absorve a fase de amostragem. A parte real e a imaginária são quantizadas em separado, em níveis uniformes, com o fundo de escala num múltiplo do valor eficaz de cada uma, e o que passa do fundo de escala é ceifado. Sem bits, o conversor só amostra.
+Pega uma amostra a cada tantas da grade, até chegar às amostras por símbolo do conversor, a partir de um deslocamento escolhido. Quando a grade não tem um múltiplo das amostras do conversor (15 amostras por símbolo para um conversor de 2, por exemplo), o sinal é deslocado e reamostrado pela FFT, em vez de decimado ('kernels/README.md', seção adc.py). Com um múltiplo, a decimação continua a mesma. Não há recuperação de relógio, porque o equalizador fracionário absorve a fase de amostragem. A parte real e a imaginária são quantizadas em separado, em níveis uniformes, com o fundo de escala num múltiplo do valor eficaz de cada uma, e o que passa do fundo de escala é ceifado. Sem bits, o conversor só amostra.
 
 ### Receptor cego
 

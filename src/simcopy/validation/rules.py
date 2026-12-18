@@ -78,27 +78,6 @@ def window_fits_symbols(system, simulation, res):
                 "Para medir BER ~1e-3 com 10% de erro sao precisos ~3300 simbolos."))
     return v
 
-def _blind(c) -> bool:
-    return c.kind == "dcs" and c.rx.dsp is not None and c.rx.dsp.mode == "blind"
-
-def dsp_rate_divides_simulation_rate(system, simulation, res):
-    """
-    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira: o ADC não
-    reamostra por fração. O ADC só existe no coerente com o DSP cego.
-    """
-    v = []
-    for c, rc in zip(system.channels, res.channels):
-        if not _blind(c):
-            continue
-        dsp = c.rx.adc.samples_per_symbol
-        sim = rc.samples_per_symbol
-        if sim % dsp:
-            v.append(Violation("DSPRateDividesSimulationRate", Severity.ERROR,
-                f"Canal {c.index}: o DSP opera a {dsp} amostras/símbolo e a grade a "
-                f"{sim}; {sim}/{dsp} não é inteiro.",
-                f"Use na grade um número de amostras por símbolo múltiplo de {dsp}."))
-    return v
-
 def window_holds_whole_symbols(system, simulation, res):
     """
     No coerente, o pulso de Nyquist é periódico na janela: ela precisa ter um número inteiro de
@@ -264,7 +243,7 @@ def imdd_power_below_brillouin(system, simulation, res):
 
 ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
-       dsp_rate_divides_simulation_rate, window_holds_whole_symbols, edge_guard_fits_window,
+       window_holds_whole_symbols, edge_guard_fits_window,
        channel_seeds_are_distinct, single_channel_kind, imdd_wdm_needs_demux_filter,
        coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin)
 

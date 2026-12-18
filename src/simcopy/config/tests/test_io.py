@@ -143,6 +143,12 @@ def test_laser_refuses_power_twice(power, power_dbm):
     ("tx.drive_depth", 0.8),
     ("tx.predistortion", False),
     ("tx.pulse", "root_raised_cosine"),
+    ("tx.pbc.angle_deg", 2.0),
+    ("tx.pbc.extinction_ratio_db", 30.0),
+    ("tx.pbc.insertion_loss_db", 0.5),
+    ("rx.pbs.angle_deg", 45.0),
+    ("rx.pbs.extinction_ratio_db", 25.0),
+    ("rx.pbs.insertion_loss_db", 0.8),
     ("rx.lo.power", 5e-3),
     ("rx.lo.linewidth", 200e3),
     ("rx.lo_source", "free"),
@@ -225,6 +231,8 @@ def test_full_simulation(path, exp):
     "rx.photodiode",
     "rx.adc",
     "rx.dsp",
+    "tx.pbc",
+    "rx.pbs",
 ])
 def test_minimal_coherent_channel_uses_defaults(path):
     system, _ = load(DATA / "coerente_minimo.yaml")

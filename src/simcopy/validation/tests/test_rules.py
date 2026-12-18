@@ -130,26 +130,6 @@ def test_window_fits_symbols(rates, n_symbols, indices):
     assert {v.severity for v in out} <= {Severity.WARNING}
     assert _indices(out) == indices
 
-@pytest.mark.parametrize("grid_sps, mode, adc_sps, indices", [
-    (16, "blind", 2, []),
-    (8, "blind", 2, []),
-    (6, "blind", 2, []),
-    (15, "blind", 2, [0]),
-    (9, "blind", 2, [0]),
-    (15, "data_aided", 2, []),
-    (16, "data_aided", 3, []),
-])
-def test_dsp_rate_divides_simulation_rate(grid_sps, mode, adc_sps, indices):
-    s = _sys(_coh(0, adc_sps=adc_sps, dsp=DSPConfig(mode=mode)))
-    out = _run(rules.dsp_rate_divides_simulation_rate, s, _sim(32e9, grid_sps))
-    assert {v.severity for v in out} <= {Severity.ERROR}
-    assert _indices(out) == indices
-
-@pytest.mark.parametrize("grid_sps", [15, 9])
-def test_dsp_rate_ignores_imdd(grid_sps):
-    s = _sys(_imdd(0))
-    assert _run(rules.dsp_rate_divides_simulation_rate, s, _sim(10e9, grid_sps)) == []
-
 @pytest.mark.parametrize("n_symbols, severities", [
     (1024, []),
     (140, []),
@@ -324,18 +304,19 @@ def test_examples_are_valid(file):
 def test_validate_collects_every_violation(n_symbols):
     s = _sys(_coh(0, dsp=DSPConfig(mode="blind")), replace(_coh(1), seed=0), spacing=75e9)
     found = {v.validator for v in rules.validate(s, _sim(32e9, 15, n_symbols))}
-    assert {"DSPRateDividesSimulationRate", "ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
+    assert {"ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
 
-@pytest.mark.parametrize("grid_sps, raises", [(15, True), (9, True), (16, False), (8, False)])
-def test_validate_raise_on_error(grid_sps, raises):
-    s = _sys(_coh(0, dsp=DSPConfig(mode="blind")))
+@pytest.mark.parametrize("mixed, raises", [(True, True), (False, False)])
+@pytest.mark.parametrize("grid_sps", [8, 16])
+def test_validate_raise_on_error(mixed, raises, grid_sps):
+    channels = (_coh(0, dsp=DSPConfig(mode="blind")),) + ((_imdd(1),) if mixed else ())
     sim = _sim(32e9, grid_sps, 512)
     if raises:
         with pytest.raises(ValidationFailed) as e:
-            rules.validate(s, sim, raise_on_error=True)
-        assert "DSPRateDividesSimulationRate" in {v.validator for v in e.value.violations}
+            rules.validate(_sys(*channels), sim, raise_on_error=True)
+        assert "SingleChannelKind" in {v.validator for v in e.value.violations}
     else:
-        out = rules.validate(s, sim, raise_on_error=True)
+        out = rules.validate(_sys(*channels), sim, raise_on_error=True)
         assert {v.validator for v in out} == {"WindowFitsSymbols"}
 
 @pytest.mark.parametrize("rates", [(10e9, 400e9), (10e9, 1e12)])

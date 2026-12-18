@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Literal, Union
 from .components import (ADCConfig, CWLaserConfig, DSPConfig, ElectricalFilterConfig,
                          IQImpairments, IQMZMConfig, MZMConfig, OpticalFilterConfig,
-                         PhotodiodeConfig, RateEquationLaserConfig)
+                         PhotodiodeConfig, PolarizationBeamConfig, RateEquationLaserConfig)
 from .errors import ConfigError
 
 class Pol(Enum):
@@ -74,6 +74,8 @@ class CoherentTransmitter:
     # Pulso do transmissor: cosseno levantado inteiro ou a raiz dele.
     # Pede o filtro casado no receptor.
     pulse: Literal["raised_cosine", "root_raised_cosine"] = "raised_cosine"
+    # combinador das duas polarizacoes, so na dupla
+    pbc: PolarizationBeamConfig = field(default_factory=PolarizationBeamConfig)
 
     def __post_init__(self):
         if not 0.0 < self.drive_depth <= 1.0:
@@ -94,6 +96,8 @@ class CoherentReceiver:
     # tx_laser: cópia do laser do transmissor
     lo_source: Literal["free", "tx_laser"] = "free"
     optical_filter_order: int = 3
+    # divisor das duas polarizacoes, so na dupla
+    pbs: PolarizationBeamConfig = field(default_factory=PolarizationBeamConfig)
     dsp: DSPConfig | None = None         # None = sem DSP (uma polarização, sem fibra/com fibra compensadora)
 
     def __post_init__(self):
