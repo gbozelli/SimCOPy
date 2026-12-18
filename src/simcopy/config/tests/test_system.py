@@ -2,7 +2,7 @@ import pytest
 from simcopy.config.system import (IMDDChannel, CoherentChannel, SystemConfig, LinkConfig,
                                    SpanConfig, FiberConfig, Pol, OOK, PAM4, BPSK, QPSK, QAM16,
                                    QAM64, CoherentTransmitter, CoherentReceiver, DSPConfig,
-                                   OpticalFilterConfig, ConfigError)
+                                   OpticalFilterConfig, AmplifierConfig, ADCConfig, ConfigError)
 from simcopy.core.units import C_LIGHT, wavelength_to_frequency
 
 
@@ -47,7 +47,8 @@ def test_imdd_is_always_sp(modulation, symbol_rate, seed):
     ((Pol.DP, Pol.DP, Pol.SP), True),
 ])
 def test_link_is_vectorial_with_one_dp_channel(pols, vectorial):
-    channels = tuple(CoherentChannel(index=i, symbol_rate=50e9, seed=i, pol=p)
+    channels = tuple(CoherentChannel(index=i, symbol_rate=50e9, seed=i, pol=p,
+                                     rx=CoherentReceiver(dsp=DSPConfig()))
                   for i, p in enumerate(pols))
     assert _sys(*channels).link_is_vectorial is vectorial
 
@@ -63,7 +64,8 @@ def test_imdd_only_link_is_scalar():
     (wavelength_to_frequency(1550e-9), 1550e-9),
 ])
 def test_wavelength_derived_from_frequency(center_frequency, wavelength):
-    s = _sys(CoherentChannel(index=0, symbol_rate=50e9, seed=0), center_frequency=center_frequency)
+    s = _sys(CoherentChannel(index=0, symbol_rate=50e9, seed=0, pol=Pol.SP),
+             center_frequency=center_frequency)
     assert s.center_wavelength * s.center_frequency == pytest.approx(C_LIGHT, rel=1e-12)
     assert s.center_wavelength == pytest.approx(wavelength, abs=0.00005e-9)
 
@@ -75,7 +77,8 @@ def test_wavelength_derived_from_frequency(center_frequency, wavelength):
     (4, 100e9, [-150e9, -50e9, 50e9, 150e9]),
 ])
 def test_wdm_grid_symmetric_and_spaced(n_channels, channel_spacing, offsets):
-    channels = tuple(CoherentChannel(index=i, symbol_rate=32e9, seed=i) for i in range(n_channels))
+    channels = tuple(CoherentChannel(index=i, symbol_rate=32e9, seed=i, pol=Pol.SP)
+                     for i in range(n_channels))
     s = _sys(*channels, channel_spacing=channel_spacing)
     assert s.channel_offsets() == pytest.approx(offsets, abs=0, rel=1e-12)
 
@@ -135,3 +138,70 @@ def test_supergaussian_filter_requires_order(bandwidth, filter_order):
 def test_optical_filter_accepts_valid(bandwidth, filter_type, filter_order):
     f = OpticalFilterConfig(bandwidth, filter_type, filter_order)
     assert (f.bandwidth, f.filter_type, f.filter_order) == (bandwidth, filter_type, filter_order)
+
+@pytest.mark.parametrize("kwargs, match", [
+    ({"mode": "fixed_gain"}, "gain_db"),
+    ({"mode": "target_output_power"}, "output_power"),
+    ({}, "output_power"),
+    ({"mode": "fixed_gain", "gain_db": 10.0, "saturation_power": 0.0}, "positiva"),
+    ({"mode": "fixed_gain", "gain_db": 10.0, "saturation_power": -1.0}, "positiva"),
+    ({"output_power": 1e-3, "saturation_power": 1e-2}, "fixed_gain"),
+])
+@pytest.mark.parametrize("noise_figure_db", [5.0, 3.0])
+def test_amplifier_config_refuses_inconsistent(kwargs, match, noise_figure_db):
+    with pytest.raises(ConfigError, match=match):
+        AmplifierConfig(noise_figure_db=noise_figure_db, **kwargs)
+
+@pytest.mark.parametrize("kwargs", [
+    {"mode": "fixed_gain", "gain_db": 20.0},
+    {"mode": "fixed_gain", "gain_db": 0.0, "saturation_power": 1e-2},
+    {"output_power": 1e-3},
+    {"mode": "target_output_power", "output_power": 0.0},
+])
+@pytest.mark.parametrize("noise_figure_db", [5.0, 3.0])
+def test_amplifier_config_accepts_valid(kwargs, noise_figure_db):
+    a = AmplifierConfig(noise_figure_db=noise_figure_db, **kwargs)
+    assert {k: getattr(a, k) for k in kwargs} == kwargs
+
+@pytest.mark.parametrize("kwargs, match", [
+    ({"pol": Pol.DP}, "pede rx.dsp"),
+    ({"pol": Pol.DP, "modulation": QPSK}, "pede rx.dsp"),
+    ({"pol": Pol.SP, "modulation": QAM16,
+      "tx": CoherentTransmitter(pulse="root_raised_cosine")}, "filtro casado"),
+    ({"pol": Pol.SP, "modulation": QAM64,
+      "tx": CoherentTransmitter(pulse="root_raised_cosine")}, "filtro casado"),
+])
+@pytest.mark.parametrize("symbol_rate, seed", [(32e9, 0), (59.84e9, 7)])
+def test_coherent_channel_without_dsp_refuses(kwargs, match, symbol_rate, seed):
+    with pytest.raises(ConfigError, match=match):
+        CoherentChannel(index=0, symbol_rate=symbol_rate, seed=seed,
+                        rx=CoherentReceiver(dsp=None), **kwargs)
+
+@pytest.mark.parametrize("kwargs", [
+    {"pol": Pol.SP, "modulation": QPSK},
+    {"pol": Pol.SP, "modulation": BPSK, "tx": CoherentTransmitter(pulse="root_raised_cosine")},
+    {"pol": Pol.SP, "modulation": QPSK, "tx": CoherentTransmitter(pulse="root_raised_cosine")},
+    {"pol": Pol.SP, "modulation": QAM16},
+    {"pol": Pol.DP, "modulation": QAM16, "rx": CoherentReceiver(dsp=DSPConfig())},
+    {"pol": Pol.SP, "modulation": QAM64, "tx": CoherentTransmitter(pulse="root_raised_cosine"),
+     "rx": CoherentReceiver(dsp=DSPConfig())},
+])
+@pytest.mark.parametrize("symbol_rate, seed", [(32e9, 0), (59.84e9, 7)])
+def test_coherent_channel_accepts_valid(kwargs, symbol_rate, seed):
+    c = CoherentChannel(index=0, symbol_rate=symbol_rate, seed=seed, **kwargs)
+    assert c.pol is kwargs["pol"]
+
+@pytest.mark.parametrize("adc_sps", [1, 3, 4, 8])
+@pytest.mark.parametrize("lo_source", ["free", "tx_laser"])
+def test_blind_receiver_needs_two_samples_per_symbol(adc_sps, lo_source):
+    with pytest.raises(ConfigError, match="samples_per_symbol = 2"):
+        CoherentReceiver(lo_source=lo_source, adc=ADCConfig(samples_per_symbol=adc_sps),
+                         dsp=DSPConfig(mode="blind"))
+
+@pytest.mark.parametrize("mode, adc_sps", [("blind", 2), ("data_aided", 2), ("data_aided", 3),
+                                           ("data_aided", 8)])
+@pytest.mark.parametrize("lo_source", ["free", "tx_laser"])
+def test_receiver_accepts_adc_rate(mode, adc_sps, lo_source):
+    rx = CoherentReceiver(lo_source=lo_source, adc=ADCConfig(samples_per_symbol=adc_sps),
+                          dsp=DSPConfig(mode=mode))
+    assert rx.adc.samples_per_symbol == adc_sps

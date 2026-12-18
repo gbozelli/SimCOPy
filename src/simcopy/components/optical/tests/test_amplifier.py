@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from simcopy.components.optical.amplifier import Amplifier
-from simcopy.config.system import AmplifierConfig, ConfigError
+from simcopy.config.system import AmplifierConfig
 from simcopy.core.context import SimContext
 from simcopy.core.grid import TimeGrid
 from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
@@ -117,19 +117,6 @@ def test_small_signal_gain_is_unsaturated(power, gain_db):
     amp = Amplifier(AmplifierConfig(mode="fixed_gain", gain_db=gain_db, saturation_power=1.0),
                     FREQUENCY)
     assert amp.gain(waveform(power)) == pytest.approx(db_to_lin(gain_db), abs=0, rel=1e-5)
-
-
-@pytest.mark.parametrize("config, match", [
-    (AmplifierConfig(mode="fixed_gain"), "gain_db"),
-    (AmplifierConfig(mode="target_output_power"), "output_power"),
-    (AmplifierConfig(mode="fixed_gain", gain_db=10.0, saturation_power=0.0), "positiva"),
-    (AmplifierConfig(mode="fixed_gain", gain_db=10.0, saturation_power=-1.0), "positiva"),
-    (AmplifierConfig(output_power=1e-3, saturation_power=1e-2), "fixed_gain"),
-])
-@pytest.mark.parametrize("n_channels", [1, 3])
-def test_inconsistent_configuration_is_refused(config, match, n_channels):
-    with pytest.raises(ConfigError, match=match):
-        Amplifier(config, FREQUENCY, n_channels=n_channels)
 
 
 @pytest.mark.parametrize("gain_db", [10.0, 20.0])

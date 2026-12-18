@@ -13,9 +13,7 @@ from ..components.tx.iq_modulator import IQModulator
 from ..components.tx.laser import CWLaser
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
-from ..config.system import (CoherentChannel, ConfigError, OpticalFilterConfig, Pol,
-                             SystemConfig)
-from ..kernels.mapping import BITS_PER_SYMBOL, SQUARE_QAM
+from ..config.system import CoherentChannel, OpticalFilterConfig, SystemConfig
 from .imdd import Pipeline, _in_series, build_link, channel_frequency
 
 LO_RNG_ROLE = "lo_laser_phase"
@@ -32,22 +30,6 @@ def measured_stage(channel: CoherentChannel) -> str:
     if dsp.frequency_offset:
         return "rx.frequency"
     return "rx.cd" if dsp.cd_compensation else "rx.frontend"
-
-def check_supported(system: SystemConfig) -> None:
-    """Recusa, com a causa, o que a montagem ainda nao cobre."""
-    for c in system.channels:
-        if c.kind != "dcs":
-            raise ConfigError(f"Canal {c.index}: kind = {c.kind!r} numa montagem coerente.")
-        if c.modulation.name not in BITS_PER_SYMBOL:
-            raise ConfigError(f"Canal {c.index}: modulation = {c.modulation.name}. So "
-                              f"{sorted(BITS_PER_SYMBOL)} por enquanto.")
-        if c.rx.dsp is None:
-            if c.pol is not Pol.SP:
-                raise ConfigError(f"Canal {c.index}: pol = {c.pol.name} pede rx.dsp (quem separa as "
-                                  f"polarizacoes e o DSP). Use `dsp: {{}}` para os padroes.")
-            if c.modulation.name in SQUARE_QAM and c.tx.pulse == "root_raised_cosine":
-                raise ConfigError(f"Canal {c.index}: tx.pulse = 'root_raised_cosine' pede o filtro "
-                                  f"casado de rx.dsp.")
 
 def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
                       system: SystemConfig) -> Pipeline:
@@ -76,14 +58,6 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
     no IMDD: o dispositivo e a simulacao."""
     p = f"ch{channel.index}.rx"
     rx = channel.rx
-    if rx.dsp is not None and rx.dsp.mode == "blind":
-        # recusado na montagem, antes de rodar o enlace: o equalizador cego trabalha a T/2
-        if rx.adc.samples_per_symbol != 2:
-            raise ConfigError(f"Canal {channel.index}: rx.dsp.mode = 'blind' pede "
-                              f"rx.adc.samples_per_symbol = 2 (chegou {rx.adc.samples_per_symbol}).")
-        if rc.samples_per_symbol % 2:
-            raise ConfigError(f"Canal {channel.index}: {rc.samples_per_symbol} amostras por simbolo "
-                              f"na grade nao dao as 2 do ADC; use um numero par.")
     pipeline: Pipeline = []
     if system.n_channels > 1:
         optical = OpticalFilterConfig(bandwidth=rx.optical_bandwidth, filter_type="supergaussian",
@@ -143,7 +117,6 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:
     """Transmissores -> (mux) -> enlace -> receptores, na ordem de execucao."""
-    check_supported(system)
     pipeline: Pipeline = []
     tx_ends = []
     for c, rc in zip(system.channels, resolved.channels):

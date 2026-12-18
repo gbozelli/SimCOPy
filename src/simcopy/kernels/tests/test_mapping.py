@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
-from simcopy.kernels.mapping import (BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY, gray_to_index,
-                                     index_to_gray, pam_levels, pam_decide, constellation, map_bits,
-                                     demap, nearest_points, decision_components)
+from simcopy.config.system import DCS_FORMATS, SQUARE_QAM_FORMATS
+from simcopy.kernels.mapping import (BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY, SQUARE_QAM,
+                                     gray_to_index, index_to_gray, pam_levels, pam_decide,
+                                     constellation, map_bits, demap, nearest_points,
+                                     decision_components)
 
 FORMATS = list(BITS_PER_SYMBOL)
 
@@ -112,3 +114,11 @@ def test_unknown_format(name):
 def test_incomplete_symbol(name, n_bits):
     with pytest.raises(ValueError):
         map_bits(np.zeros(n_bits, dtype=int), name)
+
+@pytest.mark.parametrize("config, kernel", [
+    (set(DCS_FORMATS), set(BITS_PER_SYMBOL)),
+    (set(SQUARE_QAM_FORMATS), set(SQUARE_QAM)),
+    ({k: m.bits_per_symbol for k, m in DCS_FORMATS.items()}, BITS_PER_SYMBOL),
+])
+def test_coherent_formats_match_mapping(config, kernel):
+    assert config == kernel

@@ -11,7 +11,7 @@ import numpy as np
 from ..config.io import load
 from ..config.resolve import Resolved, resolve
 from ..config.simulation import SimulationConfig
-from ..config.system import ConfigError, SystemConfig
+from ..config.system import SystemConfig
 from ..core.context import SimContext
 from ..core.units import w_to_dbm
 from ..kernels.decision import PAMMeasurement, QMeasurement, measure_ook, measure_pam
@@ -28,16 +28,12 @@ Measurement = QMeasurement | PAMMeasurement | CoherentMeasurement
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved):
     """
-    Montagem pelo tipo dos canais.
+    Montagem pelo tipo dos canais, que a validação garante ser um só (SingleChannelKind).
     IMDD: pipelines/imdd.py
     DCS: pipelines/coherent.py
     """
-    kinds = {c.kind for c in system.channels}
-    if kinds == {"dcs"}:
+    if system.channels[0].kind == "dcs":
         return build_coherent(system, simulation, resolved)
-    if len(kinds) > 1:
-        raise ConfigError(f"Canais de tipos diferentes no mesmo sistema ({sorted(kinds)}): a "
-                          f"montagem cobre so IMDD ou so coerente.")
     return build_imdd(system, simulation, resolved)
 
 @dataclass

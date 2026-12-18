@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from scipy.optimize import brentq
-from ...config.system import AmplifierConfig, ConfigError
+from ...config.system import AmplifierConfig
 from ...core.context import SimContext
 from ...core.signals import Domain, SignalError, Waveform
 from ...core.units import db_to_lin
@@ -20,21 +20,6 @@ class Amplifier:
     # banda ocupada pelos canais [Hz], relativa ao centro da grade (menor, maior), None = grade toda
     signal_band: tuple[float, float] | None = None
     output_unit: ClassVar[str] = "sqrt(W)"
-
-    def __post_init__(self):
-        a = self.amplifier
-        if a.mode == "fixed_gain" and a.gain_db is None:
-            raise ConfigError(f"{self.id}: mode = 'fixed_gain' exige gain_db.")
-        if a.mode == "target_output_power" and a.output_power is None:
-            raise ConfigError(f"{self.id}: mode = 'target_output_power' exige output_power "
-                              f"(W por canal) ou output_power_dbm.")
-        if a.saturation_power is not None:
-            if a.saturation_power <= 0:
-                raise ConfigError(f"{self.id}: saturation_power deve ser positiva.")
-            if a.mode != "fixed_gain":
-                raise ConfigError(f"{self.id}: saturation_power so vale no modo 'fixed_gain', em "
-                                  f"que gain_db e o ganho de pequeno sinal. No controlado por "
-                                  f"potencia o ganho e o que o controle impoe.")
 
     def input_power(self, x: Waveform) -> float:
         """

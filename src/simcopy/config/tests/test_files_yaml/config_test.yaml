@@ -31,7 +31,7 @@ system:
         optical_bandwidth: 50.0e9
         optical_filter_order: 4
         photodiode: {responsivity: 0.8, dark_current: 1.0e-9}
-        adc: {samples_per_symbol: 4, resolution_bits: 8, full_scale_rms: 3.0}
+        adc: {samples_per_symbol: 2, resolution_bits: 8, full_scale_rms: 3.0}
         dsp: {mode: blind, equalizer_taps: 9, phase_window: 43}
   link:
     booster: {mode: fixed_gain, gain_db: 10.0, noise_figure_db: 4.0}

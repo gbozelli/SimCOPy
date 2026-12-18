@@ -13,23 +13,10 @@ from ..components.tx.laser import DirectModulatedLaser
 from ..components.tx.modulator import ExternalModulator
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
-from ..config.system import ConfigError, DirectModulation, IMDDChannel, SystemConfig
+from ..config.system import DirectModulation, IMDDChannel, SystemConfig
 
 Chain = list[tuple[str, object]]                      # estagios em serie: (id, bloco)
 Pipeline = list[tuple[str, object, tuple[str, ...]]]  # (id, bloco, ids das entradas)
-
-def check_supported(system: SystemConfig) -> None:
-    """Recusa, com a causa, o que a montagem ainda nao cobre."""
-    for c in system.channels:
-        if c.kind != "imdd":
-            raise ConfigError(f"Canal {c.index}: kind = {c.kind!r}. A montagem cobre so IMDD por "
-                              f"enquanto; o receptor coerente ainda nao existe.")
-        if c.modulation.name not in ("OOK", "PAM4"):
-            raise ConfigError(f"Canal {c.index}: modulation = {c.modulation.name}. So OOK e PAM4 "
-                              f"por enquanto.")
-        if system.n_channels > 1 and c.rx.optical_filter is None:
-            raise ConfigError(f"Canal {c.index}: com {system.n_channels} canais o receptor precisa "
-                              f"do filtro do demux (rx.optical_filter: bandwidth, filter_type).")
 
 def channel_frequency(system: SystemConfig, rc: ResolvedChannel) -> float:
     """Frequencia absoluta do canal: centro da banda + desvio do canal."""
@@ -114,7 +101,6 @@ def _in_series(chain: Chain, first_input: str | None) -> Pipeline:
 
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:
     """Transmissores -> (mux) -> enlace -> receptores, na ordem de execucao."""
-    check_supported(system)
     pipeline: Pipeline = []
     tx_ends = []
     for c, rc in zip(system.channels, resolved.channels):

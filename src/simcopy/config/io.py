@@ -110,7 +110,10 @@ def _amp(d: dict, where: str) -> AmplifierConfig:
     for key in ("output_power", "saturation_power"):
         if _power(d, key) is not None:
             kw[key] = _power(d, key)
-    return AmplifierConfig(**kw)
+    try:
+        return AmplifierConfig(**kw)
+    except ConfigError as e:
+        raise ConfigError(f"{where}: {e}") from None
 
 def _frontend(fe: dict, where: str):
     """Variante do transmissor IMDD. O padrão é o IMDDTransmitter (mod. externa)."""

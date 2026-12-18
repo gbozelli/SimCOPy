@@ -4,14 +4,14 @@ import pytest
 import yaml
 from simcopy.config.io import load, _num, _center_frequency, _laser
 from simcopy.config.system import (CoherentChannel, IMDDChannel, DirectModulation,
-                                   ExternalModulation, ConfigError)
+                                   ExternalModulation, Pol, ConfigError)
 from simcopy.core.units import C_LIGHT, dbm_to_w
 
 DATA = Path(__file__).parent / "test_files_yaml"
 
 MINIMAL = {
     "system": {
-        "channels": [{"index": 0, "kind": "dcs", "modulation": "16QAM",
+        "channels": [{"index": 0, "kind": "dcs", "modulation": "16QAM", "pol": "SP",
                       "symbol_rate": 59.84e9, "seed": 0}],
         "link": {"spans": [{"fiber": {"length": 80e3}}]},
     },
@@ -23,11 +23,11 @@ defaults:
   tx: &tx {laser: {power: 1.0e-3, linewidth: 500.0e3}, rolloff: 0.18}
 system:
   channels:
-    - {index: 0, kind: dcs, modulation: 16QAM, pol: DP, symbol_rate: 59.84e9, seed: 0, tx: *tx}
+    - {index: 0, kind: dcs, modulation: 16QAM, pol: SP, symbol_rate: 59.84e9, seed: 0, tx: *tx}
     - index: 1
       kind: dcs
       modulation: 16QAM
-      pol: DP
+      pol: SP
       symbol_rate: 59.84e9
       seed: 1
       tx:
@@ -146,7 +146,7 @@ def test_laser_refuses_power_twice(power, power_dbm):
     ("rx.optical_filter_order", 4),
     ("rx.photodiode.responsivity", 0.8),
     ("rx.photodiode.dark_current", 1e-9),
-    ("rx.adc.samples_per_symbol", 4),
+    ("rx.adc.samples_per_symbol", 2),
     ("rx.adc.resolution_bits", 8),
     ("rx.adc.full_scale_rms", 3.0),
     ("rx.dsp.mode", "blind"),
@@ -203,7 +203,6 @@ def test_full_simulation(path, exp):
     assert attrgetter(path)(simulation) == pytest.approx(exp, abs=0, rel=1e-12)
 
 @pytest.mark.parametrize("path", [
-    "pol",
     "launch_power",
     "tx.laser",
     "tx.mzm",
@@ -223,7 +222,7 @@ def test_full_simulation(path, exp):
 ])
 def test_minimal_coherent_channel_uses_defaults(path):
     system, _ = load(DATA / "coerente_minimo.yaml")
-    default = CoherentChannel(index=0, symbol_rate=59.84e9, seed=0)
+    default = CoherentChannel(index=0, symbol_rate=59.84e9, seed=0, pol=Pol.SP)
     assert attrgetter(path)(system.channels[0]) == attrgetter(path)(default)
 
 @pytest.mark.parametrize("path, exp", [
@@ -302,7 +301,8 @@ def test_system_refuses_invalid(tmp_path, path, value, message):
     ({"tx": {"mzm": {"loss_db": 6.0}}}, r"canal 0: tx.mzm: chave\(s\) desconhecida\(s\) \['loss_db'\]"),
 ])
 def test_coherent_refuses_invalid(tmp_path, channel, message):
-    base = {"index": 0, "kind": "dcs", "modulation": "16QAM", "symbol_rate": 59.84e9, "seed": 0}
+    base = {"index": 0, "kind": "dcs", "modulation": "16QAM", "pol": "SP", "symbol_rate": 59.84e9,
+            "seed": 0}
     cfg = _with(MINIMAL, ("system", "channels"), [base | channel])
     with pytest.raises(ConfigError, match=message):
         _write(tmp_path, cfg)
@@ -344,7 +344,7 @@ def test_yaml_anchors_and_local_override(tmp_path, index, linewidth, power, roll
 def _channels_yaml(tmp_path, rates, sps=16, n_symbols=1024):
     raw = yaml.safe_load((DATA / "coerente_minimo.yaml").read_text(encoding="utf-8"))
     raw["system"]["channels"] = [
-        {"index": i, "kind": "dcs", "modulation": "16QAM", "symbol_rate": r, "seed": i}
+        {"index": i, "kind": "dcs", "modulation": "16QAM", "pol": "SP", "symbol_rate": r, "seed": i}
         for i, r in enumerate(rates)]
     raw["system"]["channel_spacing"] = 1e12
     raw["simulation"] = {"samples_per_symbol": sps, "n_symbols": n_symbols}

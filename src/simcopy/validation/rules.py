@@ -82,21 +82,43 @@ def window_fits_symbols(system, simulation, res):
                 "Para medir BER ~1e-3 com 10% de erro sao precisos ~3300 simbolos."))
     return v
 
+def _blind(c) -> bool:
+    return c.kind == "dcs" and c.rx.dsp is not None and c.rx.dsp.mode == "blind"
+
 def dsp_rate_divides_simulation_rate(system, simulation, res):
     """
-    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira. 
-    ADC não possui reamostragem fracionária.
+    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira: o ADC não
+    reamostra por fração. O ADC só existe no coerente com o DSP cego.
     """
     v = []
     for c, rc in zip(system.channels, res.channels):
+        if not _blind(c):
+            continue
         dsp = c.rx.adc.samples_per_symbol
         sim = rc.samples_per_symbol
         if sim % dsp:
             v.append(Violation("DSPRateDividesSimulationRate", Severity.ERROR,
-                f"Canal {c.index}: o DSP opera a {dsp} amostras/simbolo e a grade a "
-                f"{sim}; {sim}/{dsp} nao e inteiro.",
-                f"Use um SpS do DSP que divida {sim} (por exemplo "
-                f"{', '.join(str(d) for d in range(1, sim + 1) if sim % d == 0 and d <= 8)})."))
+                f"Canal {c.index}: o DSP opera a {dsp} amostras/símbolo e a grade a "
+                f"{sim}; {sim}/{dsp} não é inteiro.",
+                f"Use na grade um número de amostras por símbolo múltiplo de {dsp}."))
+    return v
+
+def window_holds_whole_symbols(system, simulation, res):
+    """
+    No coerente, o pulso de Nyquist é periódico na janela: ela precisa ter um número inteiro de
+    símbolos de cada canal.
+    """
+    v = []
+    for c, rc in zip(system.channels, res.channels):
+        if c.kind != "dcs":
+            continue
+        used = rc.n_symbols * rc.samples_per_symbol
+        if used != res.n_samples:
+            v.append(Violation("WindowHoldsWholeSymbols", Severity.ERROR,
+                f"Canal {c.index}: a janela tem {res.n_samples} amostras e os {rc.n_symbols} "
+                f"símbolos ocupam {used}.",
+                "Use um número de amostras na janela múltiplo das amostras por símbolo (por "
+                "exemplo, sem force_power_of_two com taxas que não são potências de 2)."))
     return v
 
 MIN_MEASURED_SYMBOLS = 100
@@ -142,10 +164,10 @@ def channel_seeds_are_distinct(system, simulation, res):
 
 def coherent_needs_carrier_recovery(system, simulation, res):
     """
-    O receptor coerente não tem recuperacao de portadora (memory/docs/sistema_coerente.md,
-    secao 6): a medida so tira uma rotacao constante da constelacao. Com oscilador local livre
-    (ruido de fase proprio) ou com desvio de frequencia, a constelacao gira e a BER medida nao
-    representa o enlace. Aviso, nao erro: o sinal continua valido para ver o batimento.
+    Sem rx.dsp, o receptor coerente não recupera a portadora: a medida só tira uma rotação
+    constante da constelação. Com oscilador local livre (ruído de fase próprio) ou com desvio de
+    frequência, a constelação gira e a BER medida não representa o enlace. Aviso, não erro: o
+    sinal continua válido para ver o batimento.
     """
     v = []
     for c in system.channels:
@@ -165,6 +187,52 @@ def coherent_needs_carrier_recovery(system, simulation, res):
 
 SBS_THRESHOLD = 5e-3          # W
 SBS_LONG_FIBER = 10e3         # m
+
+def single_channel_kind(system, simulation, res):
+    """A montagem cobre só IMDD ou só coerente, não os dois no mesmo sistema."""
+    kinds = sorted({c.kind for c in system.channels})
+    if len(kinds) > 1:
+        return [Violation("SingleChannelKind", Severity.ERROR,
+            f"Canais de tipos diferentes no mesmo sistema ({kinds}).",
+            "Simule os canais IMDD e os coerentes em sistemas separados.")]
+    return []
+
+def imdd_wdm_needs_demux_filter(system, simulation, res):
+    """No IMDD com mais de um canal, cada receptor precisa do filtro do demux."""
+    v = []
+    if system.n_channels < 2:
+        return v
+    for c in system.channels:
+        if c.kind == "imdd" and c.rx.optical_filter is None:
+            v.append(Violation("IMDDWDMNeedsDemuxFilter", Severity.ERROR,
+                f"Canal {c.index}: com {system.n_channels} canais o receptor precisa do filtro "
+                f"do demux.",
+                "rx.optical_filter: {bandwidth, filter_type, filter_order}."))
+    return v
+
+def lo_offset_within_estimator(system, simulation, res):
+    """
+    O estimador de desvio de frequência pela quarta potência só alcança |Δf| até Rs/16 em
+    rx.dsp.frequency_offset, e até Rs/8 no receptor cego, que estima a 1 amostra por símbolo.
+    Fora disso ele acha outro desvio, e a constelação gira.
+    """
+    v = []
+    for c in system.channels:
+        if c.kind != "dcs" or c.rx.dsp is None:
+            continue
+        if c.rx.dsp.frequency_offset:
+            limit, where = c.symbol_rate / 16, "rx.dsp.frequency_offset"
+        elif c.rx.dsp.mode == "blind":
+            limit, where = c.symbol_rate / 8, "o receptor cego"
+        else:
+            continue
+        offset = c.rx.lo_frequency_offset
+        if abs(offset) > limit:
+            v.append(Violation("LOOffsetWithinEstimator", Severity.WARNING,
+                f"Canal {c.index}: desvio do oscilador local de {offset/1e9:g} GHz, e "
+                f"{where} só estima até {limit/1e9:g} GHz.",
+                f"|rx.lo_frequency_offset| <= {limit:.4g} Hz."))
+    return v
 
 def imdd_power_below_brillouin(system, simulation, res):
     """
@@ -200,8 +268,9 @@ def imdd_power_below_brillouin(system, simulation, res):
 
 ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
-       dsp_rate_divides_simulation_rate, edge_guard_fits_window, channel_seeds_are_distinct,
-       coherent_needs_carrier_recovery, imdd_power_below_brillouin)
+       dsp_rate_divides_simulation_rate, window_holds_whole_symbols, edge_guard_fits_window,
+       channel_seeds_are_distinct, single_channel_kind, imdd_wdm_needs_demux_filter,
+       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin)
 
 def validate(system: SystemConfig, simulation: SimulationConfig, raise_on_error=False):
     res = resolve(system, simulation)

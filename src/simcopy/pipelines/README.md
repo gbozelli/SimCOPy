@@ -25,7 +25,6 @@ flowchart TD
     erro -->|sim| fim2(["simulação não roda"])
   subgraph componentes["components"]
     erro -->|não| montagem["montagem dos blocos"]
-    montagem -->|"o que ainda não foi implementado"| fim3(["não monta"])
   subgraph kernel["kernels"]
     montagem --> roda["roda a simulação"]
   end
@@ -71,7 +70,4 @@ DSP cego:  ADC -> receptor cego
 O laser CW é um estágio próprio. O modulador recebe a portadora e o sinal elétrico, e o oscilador local travado no laser do transmissor recebe a mesma saída do laser. O laser só usa a entrada para saber a grade e o canal. O oscilador local livre é outro laser CW, com o seu próprio ruído de fase.
 Com mais de um canal, o mux leva cada canal para a sua posição, e cada receptor começa pelo filtro óptico do seu canal. O oscilador local fica na frequência do canal mais o desvio pedido na configuração.
 A parte do DSP que usa os símbolos transmitidos (instante, polarização, fase, equalizador) fica na medida ('kernels/demodulation.py'). No modo cego, a medida só casa a saída com os dados. O ADC só existe no modo cego: com símbolos conhecidos, a reamostragem para 2 amostras por símbolo acontece na medida, sem quantização.
-A montagem ainda recusa:
-- 32QAM,
-- dupla polarização sem DSP,
-- pulso de raiz do cosseno levantado sem DSP (falta o filtro casado),
+A montagem não recusa nada: o que ela não cobre (dupla polarização sem DSP, pulso de raiz do cosseno levantado sem DSP, canais IMDD e coerentes juntos etc.) já é recusado na construção da configuração ou na validação ('validation/README.md', seção "Onde fica cada checagem").

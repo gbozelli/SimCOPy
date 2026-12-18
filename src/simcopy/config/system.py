@@ -26,10 +26,11 @@ PAM4  = Modulation("PAM4", 2)
 BPSK  = Modulation("BPSK", 1)
 QPSK  = Modulation("QPSK", 2)
 QAM16 = Modulation("16QAM", 4)
-QAM32 = Modulation("32QAM", 5)
 QAM64 = Modulation("64QAM", 6)
 IMDD_FORMATS = {"OOK": OOK, "PAM4": PAM4}
-DCS_FORMATS = {"BPSK": BPSK, "QPSK": QPSK, "16QAM": QAM16, "32QAM": QAM32, "64QAM": QAM64}
+# Os formatos coerentes são os que têm mapeamento em kernels/mapping.py (o 32QAM, em cruz, ainda não).
+DCS_FORMATS = {"BPSK": BPSK, "QPSK": QPSK, "16QAM": QAM16, "64QAM": QAM64}
+SQUARE_QAM_FORMATS = ("16QAM", "64QAM")    # os que pedem o filtro casado com a raiz do cosseno
 
 @dataclass(frozen=True)
 class CWLaserConfig:
@@ -221,6 +222,9 @@ class CoherentReceiver:
     def __post_init__(self):
         if self.lo_source not in ("free", "tx_laser"):
             raise ConfigError(f"rx.lo_source = {self.lo_source!r}; use 'free' ou 'tx_laser'.")
+        if self.dsp is not None and self.dsp.mode == "blind" and self.adc.samples_per_symbol != 2:
+            raise ConfigError(f"rx.dsp.mode = 'blind' pede rx.adc.samples_per_symbol = 2 (chegou "
+                              f"{self.adc.samples_per_symbol}): o equalizador cego trabalha a T/2.")
 
 @dataclass(frozen=True)
 class BirefringenceConfig:
@@ -247,6 +251,20 @@ class AmplifierConfig:
     output_power: float | None = None       # W/canal, total = N_canais x output_power
     noise_figure_db: float = 5.0
     saturation_power: float | None = None   # W
+
+    def __post_init__(self):
+        if self.mode == "fixed_gain" and self.gain_db is None:
+            raise ConfigError("mode = 'fixed_gain' exige gain_db.")
+        if self.mode == "target_output_power" and self.output_power is None:
+            raise ConfigError("mode = 'target_output_power' exige output_power (W por canal) ou "
+                              "output_power_dbm.")
+        if self.saturation_power is not None:
+            if self.saturation_power <= 0:
+                raise ConfigError("saturation_power deve ser positiva.")
+            if self.mode != "fixed_gain":
+                raise ConfigError("saturation_power só vale no modo 'fixed_gain', em que gain_db é "
+                                  "o ganho de pequeno sinal. No controlado por potência, o ganho é "
+                                  "o que o controle impõe.")
 
 @dataclass(frozen=True)
 class SpanConfig:
@@ -311,6 +329,14 @@ class CoherentChannel:
                 f"  Causa: channel.kind = DCS.\n"
                 f"  Formatos disponiveis: {sorted(DCS_FORMATS)}.\n"
                 f"  Se voce quer {self.modulation.name}, mude kind para 'imdd'.")
+        if self.rx.dsp is None:
+            if self.pol is not Pol.SP:
+                raise ConfigError(f"Canal {self.index}: pol = {self.pol.name} pede rx.dsp (quem "
+                                  f"separa as polarizações é o DSP). Use `dsp: {{}}` para os "
+                                  f"padrões.")
+            if self.modulation.name in SQUARE_QAM_FORMATS and self.tx.pulse == "root_raised_cosine":
+                raise ConfigError(f"Canal {self.index}: tx.pulse = 'root_raised_cosine' com "
+                                  f"{self.modulation.name} pede o filtro casado de rx.dsp.")
 
 ChannelConfig = Union[IMDDChannel, CoherentChannel]
 

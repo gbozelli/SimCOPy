@@ -194,7 +194,7 @@ O sistema pode ou não ser:
 A taxa de amostragem e a janela são da simulação, e não do sistema. O mesmo sistema pode ser simulado com configurações diferentes.
 A simulação possui uma janela (tempo total de simulação) no domínio temporal, necessária devido a possíveis conflitos entre parâmetros (como o número total de símbolos simulados e a taxa de bits de um canal). 
 O intervalo de tempo entre amostras do sinal é derivado da taxa de amostragem da simulação. Se a taxa de amostragem for pequena demais para a banda ocupada pelos canais (o que causa aliasing), a validação não deixa simular, e sugere uma taxa suficientemente grande para atender ao critério de Nyquist.
-As modulações disponíveis são OOK e PAM4 para o IMDD, e BPSK, QPSK (o mesmo que 4QAM), 16QAM e 64QAM para o DCS. O 32QAM está previsto na configuração, mas ainda não pode ser simulado.
+As modulações disponíveis são OOK e PAM4 para o IMDD, e BPSK, QPSK (o mesmo que 4QAM), 16QAM e 64QAM para o DCS. O 32QAM fica de fora da configuração até existir o mapeamento dele.
 A taxa de amostragem é um múltiplo inteiro da taxa de símbolos de cada canal.
 No IMDD, o sinal elétrico é complexo, mas com parte imaginária nula. No DCS, a parte real é I(t) e a parte imaginária é Q(t).
 IMDD sempre é de polarização única.
