@@ -125,7 +125,6 @@ def test_data_aided_receiver_needs_even_sps(sps):
     with pytest.raises(ValueError):
         data_aided_receiver(np.zeros((2, 2048 * sps)), np.zeros((2, 2048)), sps, 0)
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("seed", [0, 1, 2, 3])
 def test_stokes_demux_separates_polarizations(seed):
     a, _ = _symbols("QPSK", 20_000, seed=seed)

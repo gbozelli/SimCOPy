@@ -488,6 +488,8 @@ Aqui, a ordem é:
 3. desvio de frequência e busca cega de fase,
 4. ajustes dirigidos por decisão, repetidos algumas vezes.
 
+A separação por Stokes vem antes do equalizador, e não depois como no VPI, porque assim o equalizador já começa perto da resposta. Medido com DP-16QAM (8192 símbolos, rotação SU(2) aleatória, SNR de 20 dB, 8 sementes) e uma passada só do equalizador: EVM médio de 0,106 com Stokes antes, 0,113 com o equalizador antes e 0,114 sem Stokes; o pior caso cai de 0,125 para 0,109. No QPSK, e com as 4 passadas do padrão, as três ordens dão o mesmo resultado.
+
 Sem os dados, três coisas ficam sem resposta: qual saída é qual polarização, o atraso em símbolos e um giro da constelação de um múltiplo da sua simetria (90° no QPSK e no 16QAM). Quem resolve é a medida, em 'demodulation.py'.
 
 #### Espaço de Stokes

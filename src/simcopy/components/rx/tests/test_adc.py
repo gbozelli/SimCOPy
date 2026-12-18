@@ -123,6 +123,19 @@ def test_blind_receiver_output_is_one_sample_per_symbol(modulation, n_pol):
         ((n_pol, 1024), 1, 3, RS)
 
 
+@pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
+@pytest.mark.parametrize("offset", [0.0, 0.002])
+@pytest.mark.parametrize("n_pol", [1, 2])
+def test_symbols_and_offset_match_the_separate_calls(modulation, offset, n_pol):
+    x = received(modulation, n_pol, 0, offset, n=2048)
+    receiver = BlindReceiver(modulation)
+    symbols, estimated = receiver.symbols_and_offset(x)
+    alone = receiver(x, digital_context(x))
+    assert symbols.samples == pytest.approx(alone.samples, abs=0)
+    assert (symbols.geometry, symbols.symbol_rate) == (alone.geometry, alone.symbol_rate)
+    assert estimated == pytest.approx(receiver.frequency_offset(x), abs=0)
+
+
 @pytest.mark.parametrize("sps", [1, 4])
 @pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
 def test_blind_receiver_needs_two_samples_per_symbol(sps, modulation):

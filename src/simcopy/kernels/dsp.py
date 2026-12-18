@@ -148,7 +148,7 @@ def stokes_polarization_demux(samples) -> np.ndarray:
     n1, n2, n3 = vectors[:, 0]                    # normal do plano (menor autovalor)
     # vetor de Jones cujo vetor de Stokes e a normal: (cos(chi), sin(chi)*exp(i*delta))
     chi = 0.5 * np.arccos(np.clip(n1, -1.0, 1.0))
-    delta = np.arctan2(-n3, n2)
+    delta = np.arctan2(n3, n2)
     a, b = np.cos(chi), np.sin(chi) * np.exp(1j * delta)
     jones = np.array([[np.conj(a), np.conj(b)], [-b, a]])      # unitaria: leva (a, b) para (1, 0)
     return jones @ x

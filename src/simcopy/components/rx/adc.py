@@ -47,8 +47,15 @@ class BlindReceiver:
     output_unit: ClassVar[str] = "adimensional"
 
     def frequency_offset(self, x: DigitalSignal) -> float:
-        """Desvio de frequência estimado [Hz]. Refaz a cadeia inteira."""
+        """Desvio de frequência estimado [Hz]. Refaz a cadeia inteira: para ter também os
+        símbolos, use `symbols_and_offset`."""
         return self._run(x)[1] * x.symbol_rate
+
+    def symbols_and_offset(self, x: DigitalSignal) -> tuple[DigitalSignal, float]:
+        """Os símbolos (a saída do bloco) e o desvio de frequência estimado [Hz], numa passada
+        só pela cadeia."""
+        symbols, offset = self._run(x)
+        return self._output(x, symbols), offset * x.symbol_rate
 
     def _run(self, x: DigitalSignal):
         if x.samples_per_symbol != 2:
@@ -60,7 +67,10 @@ class BlindReceiver:
                               window=self.phase_window, stokes=self.stokes_demux)
 
     def __call__(self, x: DigitalSignal, ctx: SimContext) -> DigitalSignal:
-        symbols, _ = self._run(x)
+        return self._output(x, self._run(x)[0])
+
+    @staticmethod
+    def _output(x: DigitalSignal, symbols) -> DigitalSignal:
         return DigitalSignal(samples=symbols, symbol_rate=x.symbol_rate,
                              geometry=replace(x.geometry, samples_per_symbol=1),
                              resolution_bits=x.resolution_bits, channel_id=x.channel_id)
