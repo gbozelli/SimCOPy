@@ -20,10 +20,10 @@ def geometry(n_pol, sps=16):
                           n_pol=n_pol)
 
 
-def cw(power, f0, n_pol=1, channel_id=None, sps=16, domain=Domain.OPTICAL):
+def cw(power, reference_offset, n_pol=1, channel_id=None, sps=16, domain=Domain.OPTICAL):
     s = np.full((n_pol, N), np.sqrt(power / n_pol), dtype=complex)
     return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(n_pol, sps),
-                    f0=f0, channel_id=channel_id)
+                    reference_offset=reference_offset, channel_id=channel_id)
 
 
 def offsets(n_channels):
@@ -61,7 +61,7 @@ def test_mux_output_is_dual_polarization_at_band_center(n_channels, n_pol):
     offs = offsets(n_channels)
     xs = [cw(1e-3, f, n_pol, channel_id=k, sps=16 if k == 0 else 8) for k, f in enumerate(offs)]
     y = Multiplexer(offs)(xs, context())
-    assert (y.n_pol, y.f0, y.channel_id, y.geometry, y.domain) == \
+    assert (y.n_pol, y.reference_offset, y.channel_id, y.geometry, y.domain) == \
         (2, 0.0, None, xs[0].geometry, Domain.OPTICAL)
 
 
@@ -81,7 +81,7 @@ def test_mux_refuses_input_at_another_frequency(n_channels, error):
     offs = offsets(n_channels)
     xs = [cw(1e-3, f) for f in offs]
     xs[-1] = cw(1e-3, offs[-1] + error)
-    with pytest.raises(SignalError, match="f0"):
+    with pytest.raises(SignalError, match="reference_offset"):
         Multiplexer(offs)(xs, context())
 
 
@@ -148,7 +148,7 @@ def test_demux_keeps_the_channel_in_place_and_sets_its_identity(n_channels, chan
     spectrum = np.sum(np.abs(np.fft.fft(z.samples, axis=1)) ** 2, axis=0)
     peak = z.grid.optical_frequency[np.argmax(spectrum)]
     assert peak == pytest.approx(offs[channel_id], abs=1e-6 * DF)
-    assert (z.f0, z.channel_id, z.geometry) == (0.0, channel_id, g)
+    assert (z.reference_offset, z.channel_id, z.geometry) == (0.0, channel_id, g)
 
 
 @pytest.mark.parametrize("n_channels", [1, 3])

@@ -44,7 +44,7 @@ def test_cw_laser_has_constant_power_in_x(power, linewidth, channel_offset):
     y = CWLaser(cfg, FREQUENCY, channel_offset=channel_offset)(electrical(0.0, n=1024), context())
     assert np.abs(y.samples[0]) ** 2 == pytest.approx(np.full(1024, power), rel=1e-12)
     assert np.all(y.samples[1] == 0.0)
-    assert (y.domain, y.f0, y.channel_id) == (Domain.OPTICAL, channel_offset, 0)
+    assert (y.domain, y.reference_offset, y.channel_id) == (Domain.OPTICAL, channel_offset, 0)
 
 
 @pytest.mark.parametrize("offset_bins", [-40, -3, 5, 40])
@@ -128,7 +128,7 @@ def test_dml_without_modulation_stays_at_the_bias_steady_state(bias, channel_off
     pe = facet_power(s_b, r.volume, r.group_velocity, cfg.mirror_loss, r.photon_energy)
     assert y.samples[0] == pytest.approx(np.full(128, np.sqrt(pe), dtype=complex), rel=1e-9)
     assert np.all(y.samples[1] == 0.0)
-    assert (y.domain, y.f0) == (Domain.OPTICAL, channel_offset)
+    assert (y.domain, y.reference_offset) == (Domain.OPTICAL, channel_offset)
 
 
 @pytest.mark.parametrize("bias", [1.5, 2.5])

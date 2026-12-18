@@ -14,13 +14,15 @@ N = 2 ** 11
 NO_PMD = BirefringenceConfig(enabled=False)
 
 
-def waveform(power=1e-3, n_pol=2, seed=0, domain=Domain.OPTICAL, f0=0.0, channel_id=None):
+def waveform(power=1e-3, n_pol=2, seed=0, domain=Domain.OPTICAL, reference_offset=0.0,
+             channel_id=None):
     rng = np.random.default_rng(seed)
     s = rng.standard_normal((n_pol, N)) + 1j * rng.standard_normal((n_pol, N))
     s *= np.sqrt(power / np.sum(np.mean(np.abs(s) ** 2, axis=1)))
     geometry = SignalGeometry(n_symbols=N // 16, bits_per_symbol=1, samples_per_symbol=16,
                               n_pol=n_pol)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry, f0=f0,
+    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry,
+                    reference_offset=reference_offset,
                     channel_id=channel_id)
 
 
@@ -155,13 +157,13 @@ def test_nonlinear_phase_keeps_power_without_loss(power, n_pol):
     assert y.power == pytest.approx(x.power, abs=0, rel=1e-9)
 
 
-@pytest.mark.parametrize("f0", [0.0, -50e9, 50e9])
+@pytest.mark.parametrize("reference_offset", [0.0, -50e9, 50e9])
 @pytest.mark.parametrize("channel_id", [None, 1])
-def test_output_keeps_grid_geometry_channel_and_f0(f0, channel_id):
-    x = waveform(f0=f0, channel_id=channel_id)
+def test_output_keeps_grid_geometry_channel_and_reference(reference_offset, channel_id):
+    x = waveform(reference_offset=reference_offset, channel_id=channel_id)
     y = Fiber(FiberConfig(length=10e3), FREQUENCY)(x, context())
-    assert (y.grid, y.geometry, y.f0, y.channel_id, y.domain, y.n_pol) == \
-        (x.grid, x.geometry, f0, channel_id, Domain.OPTICAL, 2)
+    assert (y.grid, y.geometry, y.reference_offset, y.channel_id, y.domain, y.n_pol) == \
+        (x.grid, x.geometry, reference_offset, channel_id, Domain.OPTICAL, 2)
 
 
 @pytest.mark.parametrize("n_pol", [1, 2])

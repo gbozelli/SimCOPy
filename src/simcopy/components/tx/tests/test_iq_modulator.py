@@ -19,7 +19,8 @@ def geometry(n_pol):
 def carrier(power=1e-3, phase=0.3, domain=Domain.OPTICAL):
     s = np.zeros((2, N), dtype=complex)
     s[0] = np.sqrt(power) * np.exp(1j * phase)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(1), f0=75e9,
+    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(1),
+                    reference_offset=75e9,
                     channel_id=1)
 
 
@@ -95,8 +96,8 @@ def test_skew_delays_the_in_phase_arm(skew, seed):
 def test_output_keeps_the_carrier_identity(n_pol, seed):
     c = carrier()
     y = IQModulator(IDEAL)([c, drive(n_pol, seed)], context())
-    assert (y.domain, y.n_pol, y.f0, y.channel_id, y.geometry) == \
-        (Domain.OPTICAL, 2, c.f0, c.channel_id, c.geometry)
+    assert (y.domain, y.n_pol, y.reference_offset, y.channel_id, y.geometry) == \
+        (Domain.OPTICAL, 2, c.reference_offset, c.channel_id, c.geometry)
     if n_pol == 1:
         assert np.all(y.samples[1] == 0.0)
 

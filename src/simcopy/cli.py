@@ -18,7 +18,7 @@ def _describe(system, simulation, res):
     print(f"grade   : fs = {simulation.sampling_rate/1e9:.2f} GHz | N = {res.n_samples} "
           f"| janela = {res.window*1e6:.3f} us")
     for c, rc in zip(system.channels, res.channels):
-        print(f"  canal {c.index}: f0 = {rc.f0/1e9:+7.1f} GHz | {c.modulation.name} "
+        print(f"  canal {c.index}: desvio = {rc.channel_offset/1e9:+7.1f} GHz | {c.modulation.name} "
               f"{c.pol.name} | SpS = {rc.samples_per_symbol} | "
               f"{rc.n_symbols} simbolos | {rc.geometry.n_bits} bits")
     for i, rf in enumerate(res.fibers):

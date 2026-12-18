@@ -72,7 +72,8 @@ def test_s21_smooths_the_field(bandwidth, order):
 def test_output_is_optical_in_x_at_the_channel(channel_offset, channel_id):
     mod = ExternalModulator(CWLaserConfig(), MZMConfig(), FREQUENCY, channel_offset=channel_offset)
     y = mod(electrical(np.full(64, 0.5), channel_id), context(64))
-    assert (y.domain, y.n_pol, y.f0, y.channel_id) == (Domain.OPTICAL, 2, channel_offset, channel_id)
+    assert (y.domain, y.n_pol, y.reference_offset, y.channel_id) == \
+        (Domain.OPTICAL, 2, channel_offset, channel_id)
     assert np.all(y.samples[1] == 0.0)
 
 

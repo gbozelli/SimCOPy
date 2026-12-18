@@ -186,10 +186,10 @@ def test_output_keeps_grid_geometry_and_channel(gain_db, channel_id):
     amp = Amplifier(AmplifierConfig(mode="fixed_gain", gain_db=gain_db), FREQUENCY)
     x = waveform(1e-3)
     x = Waveform(samples=x.samples, grid=x.grid, domain=x.domain, geometry=x.geometry,
-                 f0=5e9, channel_id=channel_id)
+                 reference_offset=5e9, channel_id=channel_id)
     y = amp(x, context())
-    assert (y.grid, y.geometry, y.f0, y.channel_id, y.domain) == \
-        (x.grid, x.geometry, x.f0, x.channel_id, Domain.OPTICAL)
+    assert (y.grid, y.geometry, y.reference_offset, y.channel_id, y.domain) == \
+        (x.grid, x.geometry, x.reference_offset, x.channel_id, Domain.OPTICAL)
 
 
 @pytest.mark.parametrize("mode, kwargs", [("fixed_gain", {"gain_db": 10.0}),

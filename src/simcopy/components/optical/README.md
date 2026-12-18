@@ -35,7 +35,7 @@ A configuração e a frequência central vêm já declarados. O bloco calcula β
 A PMD da configuração é passada para o kernel, mas se a birrefringência é desligada, o coeficiente da PMD vai como zero.
 Sem PMD, o kernel não gira a polarização. Um campo de somente uma polarização passa sem PMD, mas emite um aviso. Nas montagens isso não acontece, porque os lasers já emitem duas polarizações.
 Com PMD, o passo do SSFM é limitado a um décimo do comprimento da fibra [4]. Um passo maior que comprimento de correlação recebe uma rotação só, então o número de seções independentes é o número de passos, e com poucos passos o DGD total não tem amostras suficientes para satisfazer distribuição maxwelliana.
-O tempo é o do referencial que anda com o pulso, e a saída não é atrasada por L/v_g. A saída tem a mesma grade, geometria, canal e f0 da entrada.
+O tempo é o do referencial que anda com o pulso, e a saída não é atrasada por L/v_g. A saída tem a mesma grade, geometria, canal e `reference_offset` da entrada.
 O bloco também devolve o sinal em várias posições pedidas numa propagação só, com os passos ajustados para cair nas posições [4]. Serve para ver a evolução ao longo da fibra sem propagar de novo a cada posição.
 
 ## power.py
@@ -45,10 +45,10 @@ Controle da potência de lançamento, no fim do transmissor de cada canal. O cam
 ## wdm.py
 
 A frequência de operação de cada canal vem da configuração do sistema: é a frequência central (193,7 THz, por padrão) mais o desvio do canal, que é a posição dele no pente de canais, em múltiplos do espaçamento e simétrica em torno do centro. Com três canais espaçados de 75 GHz, os desvios são −75, 0 e +75 GHz, e os canais operam em 193,625, 193,7 e 193,775 THz. O laser de cada canal recebe essa frequência absoluta, e a fibra e o amplificador recebem a central (para β2, γ e a energia do fóton da ASE).
-O simulador não amostra a luz a 193 THz, só a envoltória: a variação lenta em torno de uma frequência de referência (ver 'kernels/README.md', seção Convenções) [7]. O f0 de um sinal diz onde está essa referência, como distância até a frequência central. Ele nunca é a frequência absoluta, que é sempre a central mais o f0. Ao longo do caminho [8]:
-- no transmissor, cada canal é gerado com a referência na sua própria frequência, então a envoltória fica centrada em 0 Hz, e o f0 é o desvio do canal,
-- o multiplexador confere que cada canal chegou com o f0 esperado, desloca cada envoltória pelo seu desvio e soma. Agora todos têm a mesma referência, a frequência central, e o f0 do sinal somado é 0. O canal de +75 GHz aparece em +75 GHz dentro da envoltória,
-- o demultiplexador filtra um canal sem trocar a referência, então o canal continua em +75 GHz e o f0 continua 0. Quem traz o canal para 0 Hz é o oscilador local do receptor coerente, sintonizado na frequência do canal. No IMDD não é preciso, porque o fotodetector mede a potência, que não depende da posição do canal.
+O simulador não amostra a luz a 193 THz, só a envoltória: a variação lenta em torno de uma frequência de referência (ver 'kernels/README.md', seção Convenções) [7]. O `reference_offset` de um sinal diz onde está essa referência, como distância até a frequência central. Ele nunca é a frequência absoluta, que é sempre a central mais o `reference_offset`. Ao longo do caminho [8]:
+- no transmissor, cada canal é gerado com a referência na sua própria frequência, então a envoltória fica centrada em 0 Hz, e o `reference_offset` é o desvio do canal,
+- o multiplexador confere que cada canal chegou com o `reference_offset` esperado, desloca cada envoltória pelo seu desvio e soma. Agora todos têm a mesma referência, a frequência central, e o `reference_offset` do sinal somado é 0. O canal de +75 GHz aparece em +75 GHz dentro da envoltória,
+- o demultiplexador filtra um canal sem trocar a referência, então o canal continua em +75 GHz e o `reference_offset` continua 0. Quem traz o canal para 0 Hz é o oscilador local do receptor coerente, sintonizado na frequência do canal. No IMDD não é preciso, porque o fotodetector mede a potência, que não depende da posição do canal.
 
 Em nenhum passo a luz muda de frequência. Só muda a referência a partir da qual a envoltória é medida.
 

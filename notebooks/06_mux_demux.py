@@ -57,7 +57,7 @@ def qpsk_channel(seed):
     return field
 
 def waveform(field, k):
-    return Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, f0=offsets[k], channel_id=k)
+    return Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, reference_offset=offsets[k], channel_id=k)
 
 channels = [qpsk_channel(seed) for seed in range(4)]
 ctx = SimContext(grid=grid, root_seed=1)

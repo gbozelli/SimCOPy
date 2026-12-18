@@ -19,7 +19,7 @@ def field(x, y=None, channel_id=0, domain=Domain.OPTICAL):
     y = np.zeros(N, dtype=complex) if y is None else np.broadcast_to(np.asarray(y, dtype=complex), (N,))
     g = SignalGeometry(n_symbols=N // 8, bits_per_symbol=2, samples_per_symbol=8, n_pol=2)
     return Waveform(samples=np.array([x, y]), grid=TimeGrid(FS, N), domain=domain, geometry=g,
-                    f0=75e9, channel_id=channel_id)
+                    reference_offset=75e9, channel_id=channel_id)
 
 
 def laser(power=1e-3, linewidth_seed=0):

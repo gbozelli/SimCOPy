@@ -21,11 +21,11 @@ Pipeline = list[tuple[str, object, tuple[str, ...]]]  # (id, bloco, ids das entr
 
 def channel_frequency(system: SystemConfig, rc: ResolvedChannel) -> float:
     """Frequencia absoluta do canal: centro da banda + desvio do canal."""
-    return system.center_frequency + rc.f0
+    return system.center_frequency + rc.channel_offset
 
 def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfig) -> Chain:
     """Bits -> sinal eletrico -> campo optico, em banda base do canal, com o desvio do canal em
-    Waveform.f0 (quem desloca o canal para a grade e o mux)."""
+    Waveform.reference_offset (quem desloca o canal para a grade e o mux)."""
     p = f"ch{channel.index}.tx"
     freq = channel_frequency(system, rc)          # h*nu do laser
     chain: Chain = [
@@ -37,12 +37,12 @@ def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfi
     if isinstance(fe, DirectModulation):
         chain.append((f"{p}.laser", DirectModulatedLaser(fe.laser, freq, fe.bias_ratio,
                                                          fe.modulation_ratio,
-                                                         channel_offset=rc.f0)))
+                                                         channel_offset=rc.channel_offset)))
     else:
         chain.append((f"{p}.modulator", ExternalModulator(fe.laser, fe.mzm, freq,
                                                           fe.drive_amplitude,
                                                           id=f"{p}.modulator",
-                                                          channel_offset=rc.f0)))
+                                                          channel_offset=rc.channel_offset)))
     if channel.launch_power is not None:
         chain.append((f"{p}.power", PowerControl(channel.launch_power, id=f"{p}.power")))
     return chain
@@ -83,7 +83,7 @@ def build_imdd_rx(channel: IMDDChannel, rc: ResolvedChannel,
     p = f"ch{channel.index}.rx"
     chain: Chain = []
     if channel.rx.optical_filter is not None:
-        chain.append((f"{p}.demux", Demultiplexer(channel.rx.optical_filter, rc.f0,
+        chain.append((f"{p}.demux", Demultiplexer(channel.rx.optical_filter, rc.channel_offset,
                                                   channel.index, rc.geometry, id=f"{p}.demux")))
     pd = channel.rx.photodiode
     pd = replace(pd, shot_noise=pd.shot_noise and simulation.shot_noise,
@@ -109,7 +109,7 @@ def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved
         pipeline += tx
         tx_ends.append(tx[-1][0])
     if system.n_channels > 1:
-        offsets = tuple(rc.f0 for rc in resolved.channels)
+        offsets = tuple(rc.channel_offset for rc in resolved.channels)
         pipeline.append(("mux", Multiplexer(offsets, system.mux, id="mux"), tuple(tx_ends)))
         link_input = "mux"
     else:

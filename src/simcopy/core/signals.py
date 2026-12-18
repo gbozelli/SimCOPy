@@ -1,8 +1,12 @@
 """
-Tres representacoes com dtypes e comprimentos diferentes, ligadas por uma
-SignalGeometry unica. O campo `domain` existe como metadado para verificacao de
-pre-condicao e escolha de visualizacao; nunca para escolher fisica dentro de uma
-mesma funcao.
+Quatro representações do sinal, com dtypes e comprimentos diferentes:
+- Bits: os bits de cada polarização,
+- Symbols: os símbolos de cada polarização (sem uso hoje),
+- Waveform: o sinal amostrado na grade da simulação, elétrico ou óptico,
+- DigitalSignal: o sinal na taxa do DSP, fora da grade, depois do ADC.
+Cada uma guarda uma SignalGeometry com os tamanhos do canal (composição, não herança).
+O campo `domain` do Waveform é só metadado, para conferir a entrada de cada bloco e escolher a
+visualização; ele nunca escolhe a física dentro de uma função.
 """
 from __future__ import annotations
 from dataclasses import dataclass, replace
@@ -20,7 +24,10 @@ class SignalError(ValueError): pass
 @dataclass(frozen=True)
 class SignalGeometry:
     """
-    Classe base que define propriedades comuns a todos os sinais
+    Tamanhos do sinal de um canal: símbolos, bits por símbolo, amostras por símbolo e
+    polarizações. Os sinais guardam uma SignalGeometry; nenhum deles herda dela.
+    `samples_per_symbol` depende de quem a guarda: no Waveform é o da grade da simulação (16, por
+    exemplo), e no DigitalSignal é o do DSP (2, ou 1 depois do receptor cego).
     """
     # sinais mapeados
     n_symbols: int
@@ -43,9 +50,10 @@ class SignalGeometry:
     def n_samples(self):
         return self.n_symbols * self.samples_per_symbol
 
-# vamos repensar essas classes depois
 @dataclass(frozen=True)
 class Bits:
+    """Bits de cada polarização, (n_pol, n_bits / n_pol). Saem do BitSource, entram no driver e
+    são a referência da contagem de erros."""
 
     data: np.ndarray
     geometry: SignalGeometry
@@ -54,9 +62,9 @@ class Bits:
         if self.data.shape != expected:
             raise SignalError(f"Bits: esperado {expected}, recebido {self.data.shape}")
 
-# nao utilizada em nenhum local
 @dataclass(frozen=True)
 class Symbols:
+    """Símbolos de cada polarização, (n_pol, n_symbols). Sem uso hoje."""
     data: np.ndarray
     geometry: SignalGeometry
     def __post_init__(self):
@@ -67,14 +75,16 @@ class Symbols:
 @dataclass(frozen=True)
 class Waveform:
     """
-    Sinal amostrado complexo.
-    Pode ser óptico ou elétrico.
+    Sinal amostrado complexo na grade da simulação, óptico ou elétrico. É o sinal de quase todo
+    o sistema: do driver ao receptor, inclusive no DSP com símbolos conhecidos.
     """
     samples: np.ndarray
     grid: TimeGrid
     domain: Domain
     geometry: SignalGeometry
-    f0: float = 0.0 # o mesmo do canal, mas o da onda pode mudar ao longo da da simulação
+    # Posição da referência da envoltória em relação à frequência central [Hz]. No transmissor é
+    # o desvio do canal; depois do mux é 0, e continua 0 depois do demux, com o canal fora do 0 Hz.
+    reference_offset: float = 0.0
     channel_id: int | None = None
 
     def __post_init__(self):
@@ -110,10 +120,10 @@ class Waveform:
 @dataclass(frozen=True)
 class DigitalSignal:
     """
-    O sinal no DSP, entrada do DAC e saída do ADC. Fica fora da grade global de simulação.
-    Tem taxa própria, não tem f0 (sinal em banda base).
-    A quantização é um processo (feito pelo componente ADC), não um método da
-    classe. `resolution_bits` apenas registra se o sinal ja foi quantizado.
+    O sinal na taxa do DSP: a saída do ADC e a do receptor cego (modo cego do coerente). Fica fora
+    da grade da simulação, com taxa própria, e não tem `reference_offset`: está em banda base.
+    A quantização é feita pelo bloco ADC, não por um método da classe. `resolution_bits` só
+    registra se o sinal já foi quantizado.
     """
     samples: np.ndarray                   # (n_pol, n_symbols * samples_per_symbol)
     symbol_rate: float

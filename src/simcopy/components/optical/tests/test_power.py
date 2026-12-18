@@ -46,8 +46,8 @@ def test_waveform_shape_and_polarization_split_are_kept(target, seed):
 def test_output_keeps_grid_geometry_and_domain(target, power):
     x = waveform(power)
     y = PowerControl(target)(x, context())
-    assert (y.grid, y.geometry, y.domain, y.f0, y.channel_id) == \
-        (x.grid, x.geometry, Domain.OPTICAL, x.f0, x.channel_id)
+    assert (y.grid, y.geometry, y.domain, y.reference_offset, y.channel_id) == \
+        (x.grid, x.geometry, Domain.OPTICAL, x.reference_offset, x.channel_id)
 
 
 @pytest.mark.parametrize("target", [1e-6, 1e-3])

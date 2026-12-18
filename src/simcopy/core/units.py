@@ -34,7 +34,8 @@ def pmd_rms_to_mean(coefficient):
     return coefficient / PMD_MEAN_TO_RMS
 
 def db_per_m_to_np_per_m(a):
-    # potência
+    """Atenuação de dB/m para Np/m, como coeficiente de potência: P(z) = P(0)·exp(−α·z), com
+    α = a·ln10/10. O coeficiente de amplitude é a metade."""
     return a / (10.0 / np.log(10.0))
 
 def wavelength_to_frequency(lam): 

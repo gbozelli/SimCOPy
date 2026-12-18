@@ -20,7 +20,7 @@ Frequências são sempre dadas em relação a essa referência, positivas para o
 
 Três canais espaçados de 100 GHz, em torno de 193,1 THz: os canais ficam em 193,0, 193,1 e 193,2 THz.
 
-- no transmissor, cada canal é gerado com a referência na sua própria frequência, então a envoltória dele fica centrada em 0 Hz. O sinal guarda onde está essa referência em relação ao centro da banda: −100 GHz, 0 e +100 GHz. Esse desvio é o f0 do sinal, nunca a frequência absoluta,
+- no transmissor, cada canal é gerado com a referência na sua própria frequência, então a envoltória dele fica centrada em 0 Hz. O sinal guarda onde está essa referência em relação ao centro da banda: −100 GHz, 0 e +100 GHz. Esse desvio é o `reference_offset` do sinal, nunca a frequência absoluta,
 - para somar os canais, todos precisam da mesma referência. O multiplexador usa o centro da banda, 193,1 THz, e desloca cada envoltória: o canal de 193,2 THz passa a aparecer em +100 GHz dentro da envoltória total. A referência agora é o próprio centro, e o desvio passa a ser zero,
 - o demultiplexador escolhe o canal com um filtro, sem trocar a referência. O canal continua em +100 GHz na envoltória, e o desvio continua zero. No receptor coerente, quem leva o canal para 0 Hz é o oscilador local, sintonizado na frequência do canal.
 

@@ -35,7 +35,7 @@ def measured_stage(channel: CoherentChannel) -> str:
 
 def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
                       system: SystemConfig) -> Pipeline:
-    """Bits -> I(t) + i*Q(t) -> campo optico, em banda base do canal (Waveform.f0 = desvio)."""
+    """Bits -> I(t) + i*Q(t) -> campo optico, em banda base do canal (Waveform.reference_offset = desvio)."""
     p = f"ch{channel.index}.tx"
     tx = channel.tx
     pipeline: Pipeline = [
@@ -43,7 +43,7 @@ def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
         (f"{p}.driver", NyquistDriver(channel.symbol_rate, channel.modulation.name, tx.rolloff,
                                       channel.index, id=f"{p}.driver", pulse=tx.pulse),
          (f"{p}.bits",)),
-        (f"{p}.laser", CWLaser(tx.laser, channel_frequency(system, rc), channel_offset=rc.f0),
+        (f"{p}.laser", CWLaser(tx.laser, channel_frequency(system, rc), channel_offset=rc.channel_offset),
          (f"{p}.driver",)),
         (f"{p}.modulator", IQModulator(tx.mzm, tx.iq, tx.drive_depth, tx.predistortion,
                                        id=f"{p}.modulator"), (f"{p}.laser", f"{p}.driver")),
@@ -64,19 +64,19 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
     if system.n_channels > 1:
         optical = OpticalFilterConfig(bandwidth=rx.optical_bandwidth, filter_type="supergaussian",
                                       filter_order=rx.optical_filter_order)
-        pipeline.append((f"{p}.demux", Demultiplexer(optical, rc.f0, channel.index, rc.geometry,
+        pipeline.append((f"{p}.demux", Demultiplexer(optical, rc.channel_offset, channel.index, rc.geometry,
                                                      id=f"{p}.demux"), (signal,)))
         signal = f"{p}.demux"
     # depois do mux o campo esta referenciado ao centro da banda: o oscilador local vai para a
-    # frequencia do canal. Com um canal so, rc.f0 = 0.
-    lo_frequency = rc.f0 + rx.lo_frequency_offset
+    # frequencia do canal. Com um canal so, rc.channel_offset = 0.
+    lo_frequency = rc.channel_offset + rx.lo_frequency_offset
     if rx.lo_source == "tx_laser":
         lo = (f"{p}.lo", LockedLocalOscillator(rx.lo.power, lo_frequency, id=f"{p}.lo"),
               (f"ch{channel.index}.tx.laser",))
     else:
         lo = (f"{p}.lo", CWLaser(rx.lo, channel_frequency(system, rc),
                                  frequency_offset=lo_frequency, rng_role=LO_RNG_ROLE,
-                                 channel_offset=rc.f0), (signal,))
+                                 channel_offset=rc.channel_offset), (signal,))
     pd = rx.photodiode
     pd = replace(pd, shot_noise=pd.shot_noise and simulation.shot_noise,
                  thermal_noise_density=pd.thermal_noise_density if simulation.thermal_noise
@@ -126,7 +126,7 @@ def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved
         pipeline += tx
         tx_ends.append(tx[-1][0])
     if system.n_channels > 1:
-        offsets = tuple(rc.f0 for rc in resolved.channels)
+        offsets = tuple(rc.channel_offset for rc in resolved.channels)
         pipeline.append(("mux", Multiplexer(offsets, system.mux, id="mux"), tuple(tx_ends)))
         link_input = "mux"
     else:

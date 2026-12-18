@@ -93,15 +93,20 @@ def test_waveform_refuse_wrong_number_of_samples(n_pol, n_samples, sampling_rate
     with pytest.raises(SignalError, match="nao batem com a grade"):
         _wf(np.ones((n_pol, n_samples), complex), sampling_rate, n, domain, n_sym, bits_per_sym, sps)
 
-@pytest.mark.parametrize("amplitudes, power", [
-    ([1, 2], 5),
-    ([1], 1),
-    ([1j, 2j], 5),
-    ([3 + 4j, 0], 25),
+@pytest.mark.parametrize("amplitudes, n_pol, power", [
+    ([1, 2], 2, 5),
+    ([1], 1, 1),
+    ([2], 1, 4),
+    ([1j, 2j], 2, 5),
+    ([3 + 4j, 0], 2, 25),
+    ([0, 3 + 4j], 2, 25),
 ])
-def test_waveform_power_sums_both_polarizations(amplitudes, power):
-    s = np.array([np.full(128, a, dtype=complex) for a in amplitudes])
-    assert _wf(s, 1e12, 128, Domain.OPTICAL, 8, 4, 16).power == approx(power)
+@pytest.mark.parametrize("n", [128, 1000])
+def test_waveform_power_sums_both_polarizations(amplitudes, n_pol, power, n):
+    s = np.array([np.full(n, a, dtype=complex) for a in amplitudes])
+    x = _wf(s, 1e12, n, Domain.OPTICAL, 8, 4, 16)
+    assert (x.n_pol, x.geometry.n_pol) == (n_pol, n_pol)
+    assert x.power == approx(power)
 
 @pytest.mark.parametrize("domain, required", [
     (Domain.OPTICAL, Domain.ELECTRICAL),
@@ -188,14 +193,16 @@ def test_digital_extract_symbol_samples(n_sym, samples_per_symbol, n_pol, offset
                 for p in range(n_pol)]
     np.testing.assert_array_equal(d.symbol_samples(offset), expected)
 
-@pytest.mark.parametrize("n_pol, domain, f0, channel_id", [
+@pytest.mark.parametrize("n_pol, domain, reference_offset, channel_id", [
     (1, Domain.OPTICAL, 0.0, None),
     (2, Domain.OPTICAL, 75e9, 3),
     (1, Domain.ELECTRICAL, 0.0, 0),
 ])
-def test_with_samples_keeps_metadata(n_pol, domain, f0, channel_id):
+def test_with_samples_keeps_metadata(n_pol, domain, reference_offset, channel_id):
     w = Waveform(np.ones((n_pol, 128), complex), TimeGrid(1e12, 128), domain,
-                 SignalGeometry(8, 4, 16, n_pol), f0=f0, channel_id=channel_id)
+                 SignalGeometry(8, 4, 16, n_pol), reference_offset=reference_offset,
+                 channel_id=channel_id)
     new = w.with_samples(2 * w.samples)
-    assert (new.domain, new.f0, new.channel_id) == (domain, f0, channel_id)
+    assert (new.domain, new.reference_offset, new.channel_id) == \
+        (domain, reference_offset, channel_id)
     assert np.all(w.samples == 1) and np.all(new.samples == 2)

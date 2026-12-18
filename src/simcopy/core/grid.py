@@ -33,7 +33,8 @@ class TimeGrid:
         return 2.0 * np.pi * self.freq
     @cached_property
     def optical_frequency(self):
-        # Frequencia óptica relativa. Convenção do Agrawal:
-        # uma frequência +f está em f0 - f, logo a frequência óptica relativa é -f
+        # Frequencia óptica relativa. Convenção do Agrawal: a componente +f da envoltória está na
+        # frequência óptica f_ref - f, com f_ref a referência da envoltória, logo a frequência
+        # óptica relativa é -f
         # Positivo = azul, Negativo = vermelho
         return -self.freq

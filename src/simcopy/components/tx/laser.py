@@ -32,7 +32,7 @@ def _optical(x: Waveform, field_x: np.ndarray, channel_offset: float) -> Wavefor
     samples = np.zeros((2, field_x.size), dtype=complex)
     samples[0] = field_x
     return Waveform(samples=samples, grid=x.grid, domain=Domain.OPTICAL,
-                    geometry=x.geometry, f0=channel_offset, channel_id=x.channel_id)
+                    geometry=x.geometry, reference_offset=channel_offset, channel_id=x.channel_id)
 
 @dataclass(frozen=True)
 class CWLaser:

@@ -17,7 +17,7 @@ from .simulation import SimulationConfig
 @dataclass(frozen=True)
 class ResolvedChannel:
     index: int
-    f0: float
+    channel_offset: float             # desvio do canal em relação ao centro da banda [Hz]
     samples_per_symbol: int
     n_symbols: int
     geometry: SignalGeometry
@@ -112,13 +112,13 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
 
     offs = system.channel_offsets()
     chans = []
-    for c, f0 in zip(system.channels, offs):
+    for c, offset in zip(system.channels, offs):
         # Pelo menos 1: um canal mais rápido que a grade (só montando a simulação à mão) segue
         # até a validação, que o recusa pela regra de Nyquist.
         sps = max(1, int(round(fs / c.symbol_rate)))
         n_sym = n // sps                         # truncado
         chans.append(ResolvedChannel(
-            index=c.index, f0=f0, samples_per_symbol=sps, n_symbols=n_sym,
+            index=c.index, channel_offset=offset, samples_per_symbol=sps, n_symbols=n_sym,
             geometry=SignalGeometry(n_symbols=n_sym,
                                     bits_per_symbol=c.modulation.bits_per_symbol,
                                     samples_per_symbol=sps,

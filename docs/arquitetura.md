@@ -237,7 +237,7 @@ class Waveform:              # sinal elétrico ou óptico
     grid: TimeGrid           # taxa de amostragem e número de amostras
     domain: Domain
     geometry: SignalGeometry # símbolos, bits e amostras por símbolo, polarizações
-    f0: float                # desvio do canal em relação ao centro da banda
+    reference_offset: float  # referência da envoltória em relação ao centro da banda
     channel_id: int | None
 
 class SystemConfig:          # o que é simulado

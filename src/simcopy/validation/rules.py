@@ -14,8 +14,8 @@ def _tx_rolloff(c) -> float:
 
 def nyquist_satisfied(system, simulation, res): # res n é necessario aqui
     v = []
-    edge = max(abs(f0) + c.symbol_rate * (1 + _tx_rolloff(c)) / 2
-               for c, f0 in zip(system.channels, system.channel_offsets()))
+    edge = max(abs(offset) + c.symbol_rate * (1 + _tx_rolloff(c)) / 2
+               for c, offset in zip(system.channels, system.channel_offsets()))
     need = edge * simulation.broadening_margin
     half = simulation.sampling_rate / 2
     if need > half:
