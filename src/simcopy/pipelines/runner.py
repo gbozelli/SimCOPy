@@ -1,8 +1,10 @@
 """"Runner monta o pipeline, roda os estágios e mede os resultados."""
 from __future__ import annotations
 import dataclasses
+import os
 import re
 import time
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable
 import numpy as np
@@ -258,21 +260,56 @@ class Sweep:
                              for ch, q in m.items()}
                             for m, p in zip(self.metrics, self.received_power)]}
 
+def _point(system: SystemConfig, simulation: SimulationConfig, parameter: str, value: float,
+           whole: bool):
+    """Um ponto da varredura num processo à parte. Devolve o resultado inteiro só se pedido,
+    porque ele leva os sinais de todos os estágios de volta ao processo principal."""
+    s, sim = with_value(system, simulation, parameter, value)
+    r = run(s, sim)
+    return r.metrics, {ch: r.received_power(ch) for ch in r.metrics}, (r if whole else None)
+
 def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, values,
           keep_results: bool = False,
-          on_point: Callable[[int, float, Result], None] | None = None) -> Sweep:
-    """Roda o sistema para cada valor de `parameter`."""
+          on_point: Callable[[int, float, Result], None] | None = None,
+          processes: int | None = 1) -> Sweep:
+    """
+    Roda o sistema para cada valor de `parameter`.
+
+    processes: quantos pontos rodam ao mesmo tempo, cada um num processo. Com 1 (padrão), os
+    pontos rodam em sequência e os estágios que não mudam de um ponto para o outro são
+    reaproveitados. Com mais, cada ponto roda inteiro no seu processo; None usa um processo por
+    núcleo. As métricas são as mesmas nos dois casos, porque o ruído de cada bloco sai da
+    semente, não da ordem. Cada processo guarda uma simulação inteira na memória. No Windows, um
+    script que chama a varredura em paralelo precisa do `if __name__ == "__main__":`.
+    """
     values = np.asarray(values, dtype=float)
+    if processes is None:
+        processes = os.cpu_count() or 1
+    processes = max(1, min(int(processes), len(values)))
     metrics, powers, results = [], [], []
-    previous = None
-    for i, v in enumerate(values):
-        s, sim = with_value(system, simulation, parameter, float(v))
-        r = run(s, sim, previous)
-        metrics.append(r.metrics)
-        powers.append({ch: r.received_power(ch) for ch in r.metrics})
-        if keep_results:
-            results.append(r)
-        if on_point is not None:
-            on_point(i, float(v), r)
-        previous = r
+    if processes == 1:
+        previous = None
+        for i, v in enumerate(values):
+            s, sim = with_value(system, simulation, parameter, float(v))
+            r = run(s, sim, previous)
+            metrics.append(r.metrics)
+            powers.append({ch: r.received_power(ch) for ch in r.metrics})
+            if keep_results:
+                results.append(r)
+            if on_point is not None:
+                on_point(i, float(v), r)
+            previous = r
+        return Sweep(parameter, values, metrics, powers, results if keep_results else None)
+    whole = keep_results or on_point is not None
+    with ProcessPoolExecutor(max_workers=processes) as pool:
+        futures = [pool.submit(_point, system, simulation, parameter, float(v), whole)
+                   for v in values]
+        for i, (v, f) in enumerate(zip(values, futures)):
+            m, p, r = f.result()
+            metrics.append(m)
+            powers.append(p)
+            if keep_results:
+                results.append(r)
+            if on_point is not None:
+                on_point(i, float(v), r)
     return Sweep(parameter, values, metrics, powers, results if keep_results else None)

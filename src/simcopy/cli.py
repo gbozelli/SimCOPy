@@ -69,6 +69,9 @@ def main(argv=None):
     ap.add_argument("--param", help="sweep: campo varrido, ex. link.spans[0].fiber.length")
     ap.add_argument("--range", nargs=3, type=float, metavar=("INICIO", "FIM", "PASSO"),
                     help="sweep: valores de INICIO a FIM (inclusive) com PASSO")
+    ap.add_argument("--processes", type=int, default=1,
+                    help="sweep: pontos rodando ao mesmo tempo, um processo cada (0 = um por "
+                         "nucleo); padrao 1, em sequencia")
     a = ap.parse_args(argv)
 
     system, simulation = load(a.config)
@@ -111,7 +114,8 @@ def main(argv=None):
             m = r.metrics[min(r.metrics)]
             print(f"  {a.param} = {v:.6g}: Q = {m.q:.3f} | BER por Q = {m.ber_q:.3e}")
 
-        s = sweep(system, simulation, a.param, values, on_point=progresso)
+        s = sweep(system, simulation, a.param, values, on_point=progresso,
+                  processes=a.processes or None)
         if a.out:
             out = Path(a.out)
             _save_json(out / "varredura.json", s.to_dict())

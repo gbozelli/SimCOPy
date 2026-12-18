@@ -49,6 +49,8 @@ r.output("link.span0.fiber")        # sinal na saida de qualquer estagio
 s = sweep(r.system, r.simulation, "link.spans[0].fiber.length", np.arange(20e3, 41e3, 1e3))
 ```
 
+Os pontos também podem rodar ao mesmo tempo, cada um num processo, com `processes` (`None` usa um processo por núcleo; na linha de comando, `--processes`). Nesse caso cada ponto roda inteiro, sem reaproveitar os estágios, mas as métricas são as mesmas, porque o ruído de cada bloco sai da semente e não da ordem. Cada processo guarda uma simulação inteira na memória: com 2^18 símbolos, de 1 a 2 GB. No Windows, um script que use a varredura em paralelo precisa do `if __name__ == "__main__":`.
+
 ## imdd,py
 
 A montagem devolve uma lista de (id, bloco, entradas), na ordem de execução. `entradas` sao os ids dos estágios cujas saídas o bloco recebem. Com um só canal: transmissor -> enlace -> receptor. Com N canais: N transmissores -> mux -> enlace (campo agregado) -> N receptores.
