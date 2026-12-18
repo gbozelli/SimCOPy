@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 from simcopy.core.units import beta2_from_dispersion, db_per_m_to_np_per_m, effective_length
-from simcopy.kernels.ssfm import propagate, FiberKernelParams, _linear_half
+from simcopy.kernels.ssfm import (propagate, FiberKernelParams, linear_operator,
+                                   quantized_step, STEP_RATIO)
 
 ALPHA = db_per_m_to_np_per_m(0.2e-3)
 B2 = beta2_from_dispersion(16e-6, 1550e-9)
@@ -62,38 +63,53 @@ def _dgd(length, n_real, max_step):
                          rng=np.random.default_rng(10_000 + r), max_step=max_step)
     return jones_dgd(run, n_real, df, n)
 
+def _linear(a, omega, beta2, alpha, dz, beta3=0.0):
+    op = linear_operator(omega, FiberKernelParams(1.0, beta2, 0.0, alpha, beta3=beta3), dz)
+    return np.fft.ifft(np.fft.fft(a, axis=-1) * op, axis=-1)
+
 @pytest.mark.parametrize("beta2, beta3, dz", [
     (B2, 0.0, 1e3), (B2, 8e-38, 5e3), (-B2, -8e-38, 80e3), (0.0, 8e-38, 1e3),
 ])
 @pytest.mark.parametrize("n_pol", [1, 2])
-def test_linear_half_conserves_energy_without_loss(beta2, beta3, dz, n_pol):
+def test_linear_operator_conserves_energy_without_loss(beta2, beta3, dz, n_pol):
     _, omega = _axes(256, 1e12)
     a = _field(n_pol, 256, 0)
-    ax, ay = _linear_half(a[0], a[1] if n_pol == 2 else None, omega, beta2, 0.0, dz,
-                          beta3=beta3)
-    out = ax if ay is None else np.vstack([ax, ay])
+    out = _linear(a, omega, beta2, 0.0, dz, beta3)
     assert _energy(out) == pytest.approx(_energy(a), abs=0, rel=1e-12)
 
 @pytest.mark.parametrize("alpha_db_km, dz", [(0.2, 1e3), (0.2, 80e3), (0.5, 10e3), (0.0, 5e3)])
 @pytest.mark.parametrize("beta2", [0.0, B2])
-def test_linear_half_applies_half_the_loss(alpha_db_km, dz, beta2):
+def test_linear_operator_applies_the_loss(alpha_db_km, dz, beta2):
     _, omega = _axes(256, 1e12)
     alpha = db_per_m_to_np_per_m(alpha_db_km * 1e-3)
-    a = _field(1, 256, 1)[0]
-    out, _ = _linear_half(a, None, omega, beta2, alpha, dz)
-    assert _energy(out) == pytest.approx(_energy(a) * np.exp(-alpha * dz / 2), abs=0,
-                                         rel=1e-12)
+    a = _field(1, 256, 1)
+    out = _linear(a, omega, beta2, alpha, dz)
+    assert _energy(out) == pytest.approx(_energy(a) * np.exp(-alpha * dz), abs=0, rel=1e-12)
 
 @pytest.mark.parametrize("beta2, beta3, alpha, dz", [
     (B2, 0.0, 0.0, 1e3), (B2, 8e-38, ALPHA, 5e3), (-B2, -8e-38, ALPHA, 20e3),
 ])
 def test_two_half_steps_equal_one_step(beta2, beta3, alpha, dz):
     _, omega = _axes(256, 1e12)
-    a = _field(1, 256, 2)[0]
-    once, _ = _linear_half(a, None, omega, beta2, alpha, 2 * dz, beta3=beta3)
-    half, _ = _linear_half(a, None, omega, beta2, alpha, dz, beta3=beta3)
-    twice, _ = _linear_half(half, None, omega, beta2, alpha, dz, beta3=beta3)
+    a = _field(1, 256, 2)
+    once = _linear(a, omega, beta2, alpha, 2 * dz, beta3)
+    twice = _linear(_linear(a, omega, beta2, alpha, dz, beta3), omega, beta2, alpha, dz, beta3)
     assert twice == pytest.approx(once, abs=1e-12)
+
+@pytest.mark.parametrize("max_step", [5e3, 1e3, 7.0])
+@pytest.mark.parametrize("fraction", [1.0, 0.999, 0.5, 0.3, 1e-3])
+def test_quantized_step_is_the_largest_step_of_the_scale_below(max_step, fraction):
+    dz = quantized_step(fraction * max_step, max_step)
+    k = np.log(max_step / dz) / np.log(STEP_RATIO)
+    assert k == pytest.approx(round(k), abs=1e-9)
+    assert dz <= fraction * max_step * (1 + 1e-12)
+    assert dz * STEP_RATIO > fraction * max_step
+
+@pytest.mark.parametrize("max_step", [5e3, 1e3])
+@pytest.mark.parametrize("dz", [1.0, 2.0, 1e9])
+def test_quantized_step_never_exceeds_max_step(max_step, dz):
+    assert quantized_step(dz * max_step, max_step) == pytest.approx(min(dz, 1.0) * max_step,
+                                                                    abs=0, rel=1e-12)
 
 @pytest.mark.parametrize("length", [1e3, 25e3, 80e3, 150e3])
 @pytest.mark.parametrize("n_pol", [1, 2])
@@ -287,3 +303,38 @@ def test_zero_pmd_ignores_rng(seed):
     p = FiberKernelParams(10e3, B2, 0.0, ALPHA, pmd_coefficient=0.0)
     with_rng = propagate(a, omega, p, rng=np.random.default_rng(seed))
     assert with_rng == pytest.approx(propagate(a, omega, p), abs=1e-12)
+
+def _plain_split_step(a, omega, p, step, rng):
+    from simcopy.kernels import birefringence as bir
+    a = a.astype(complex)
+    vec = a.shape[0] == 2
+    factor = 8.0 / 9.0 if p.manakov else 1.0
+    z = 0.0
+    while z < p.length - 1e-9:
+        dz = min(step, p.length - z)
+        half = linear_operator(omega, p, dz / 2)
+        spectrum = np.fft.fft(a, axis=-1) * half
+        if vec:
+            ph = np.exp(-0.5j * omega * bir.dgd_for_step(p.pmd_coefficient, dz,
+                                                          p.correlation_length))
+            spectrum = spectrum * np.vstack([ph, np.conj(ph)])
+        a = np.fft.ifft(spectrum, axis=-1)
+        dz_nl = 2 * np.sinh(p.alpha_np * dz / 2) / p.alpha_np if p.alpha_np else dz
+        a = a * np.exp(1j * p.gamma * factor * np.sum(np.abs(a)**2, axis=0) * dz_nl)
+        a = np.fft.ifft(np.fft.fft(a, axis=-1) * half, axis=-1)
+        if rng is not None and p.pmd_coefficient > 0 and \
+                bir.sections_crossed(z, z + dz, p.correlation_length) > 0:
+            a = np.vstack(bir.apply_rotation(a[0], a[1], bir.random_su2(rng)))
+        z += dz
+    return a
+
+@pytest.mark.parametrize("n_pol, pmd", [(1, 0.0), (2, 0.0), (2, D_P)])
+@pytest.mark.parametrize("length, step", [(10e3, 1e3), (25e3, 3e3), (7e3, 7e3)])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_merged_half_steps_match_plain_split_step(n_pol, pmd, length, step, seed):
+    _, omega = _axes(256, 1e12)
+    a = _field(n_pol, 256, seed) * 3e-2
+    p = FiberKernelParams(length, B2, GAMMA, ALPHA, pmd, 500.0, beta3=8e-38)
+    rng = (lambda: np.random.default_rng(seed)) if pmd else (lambda: None)
+    out = propagate(a, omega, p, rng=rng(), max_step=step, min_step=step, max_phase_deg=1e9)
+    assert out == pytest.approx(_plain_split_step(a, omega, p, step, rng()), abs=1e-12)
