@@ -36,7 +36,8 @@ def _plottable(result, sid: str) -> bool:
     st = result.stage(sid)
     signals = [st.output] + [result.output(i) for i in st.inputs[:1]]
     grid = result.context.grid
-    return bool(st.inputs) and all(hasattr(s, "data") or s.grid == grid for s in signals)
+    return bool(st.inputs) and all(hasattr(s, "data") or getattr(s, "grid", None) == grid
+                                   for s in signals)
 
 def _save_figures(out: Path, result):
     try:
