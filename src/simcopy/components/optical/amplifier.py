@@ -57,13 +57,18 @@ class Amplifier:
         g0 = db_to_lin(a.gain_db)
         if a.saturation_power is None or g0 <= 1.0:
             return g0
-        ratio = x.power / a.saturation_power
+        # Só a banda dos canais, como no modo controlado: a ASE fora dela depende da taxa de
+        # amostragem, e com ela o ganho saturado mudaria com a grade.
+        ratio = self.input_power(x) / a.saturation_power
         return brentq(lambda g: np.log(g) + (g - 1.0) * ratio - np.log(g0), 1.0, g0,
                       xtol=1e-12, rtol=1e-12)
 
     def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
         x.require(Domain.OPTICAL, self.id)
         g = self.gain(x)
+        if g < 1.0 and self.amplifier.mode == "fixed_gain":
+            raise SignalError(f"{self.id}: gain_db = {self.amplifier.gain_db} dB da ganho {g:.3f} "
+                              f"< 1; um ganho negativo em dB nao e um amplificador.")
         if g < 1.0:
             raise SignalError(f"{self.id}: o alvo de {self.n_channels * self.amplifier.output_power:.3e} W "
                               f"exigiria ganho {g:.3f} < 1 (entrada de {self.input_power(x):.3e} W).")

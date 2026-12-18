@@ -33,7 +33,6 @@ def test_raised_cosine_hits_the_symbols_at_their_centers(modulation, rolloff, n_
         assert y.samples[p, ::8] == pytest.approx(expected, abs=1e-12)
 
 
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 51: com rolloff 0, H vale 1 nas raias em +-Rs/2")
 @pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
 @pytest.mark.parametrize("sps", [4, 8])
 def test_zero_rolloff_hits_the_symbols_at_their_centers(modulation, sps):

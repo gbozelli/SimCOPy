@@ -214,9 +214,28 @@ def test_electrical_input_is_refused(mode, kwargs, n_pol):
         amp(waveform(1e-6, n_pol=n_pol, domain=Domain.ELECTRICAL), context())
 
 
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 47: a mensagem usa output_power = None")
 @pytest.mark.parametrize("gain_db", [-3.0, -10.0])
 def test_fixed_gain_below_one_is_refused_with_signal_error(gain_db):
     amp = Amplifier(AmplifierConfig(mode="fixed_gain", gain_db=gain_db), FREQUENCY)
     with pytest.raises(SignalError):
         amp(waveform(1e-3), context())
+
+
+@pytest.mark.parametrize("outside", [1e-3, 1e-2])
+@pytest.mark.parametrize("gain_db", [10.0, 20.0])
+def test_saturation_ignores_power_outside_the_channels(outside, gain_db):
+    cfg = AmplifierConfig(mode="fixed_gain", gain_db=gain_db, saturation_power=1e-2)
+    amp = Amplifier(cfg, FREQUENCY, signal_band=(-5e9, 5e9))
+    inside_only = tones([1e-3], [0.0])
+    with_outside = tones([1e-3, outside], [0.0, 20e9])
+    assert amp.gain(with_outside) == pytest.approx(amp.gain(inside_only), abs=0, rel=1e-9)
+
+
+@pytest.mark.parametrize("gain_db", [10.0, 20.0])
+@pytest.mark.parametrize("power", [1e-3, 5e-3])
+def test_saturation_without_band_uses_total_power(gain_db, power):
+    cfg = AmplifierConfig(mode="fixed_gain", gain_db=gain_db, saturation_power=1e-2)
+    banded = Amplifier(cfg, FREQUENCY, signal_band=(-5e9, 5e9))
+    whole = Amplifier(cfg, FREQUENCY)
+    assert whole.gain(tones([power], [0.0])) == \
+        pytest.approx(banded.gain(tones([power], [0.0])), abs=0, rel=1e-9)

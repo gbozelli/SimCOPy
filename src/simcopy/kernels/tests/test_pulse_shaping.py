@@ -10,9 +10,8 @@ def test_raised_cosine_key_points(rolloff, rs):
     f = np.array([0.0, 0.5 * rs * (1 - rolloff), 0.5 * rs, -0.5 * rs, 0.5 * rs * (1 + rolloff) * 1.0001])
     h = raised_cosine_response(f, rs, rolloff)
     assert h[0] == 1.0
-    assert h[1] == 1.0
-    if rolloff > 0:
-        assert h[2:4] == pytest.approx([0.5, 0.5], abs=1e-12)
+    assert h[1] == (0.5 if rolloff == 0 else 1.0)
+    assert h[2:4] == pytest.approx([0.5, 0.5], abs=1e-12)
     assert h[4] == 0.0
 
 @pytest.mark.parametrize("rolloff", [0.05, 0.2, 0.5, 1.0])

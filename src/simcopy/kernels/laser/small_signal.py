@@ -42,7 +42,7 @@ def linearize(current, p: RateEquationParams) -> SmallSignal:
         carrier_density=n, photon_density=s,
         a_sn=s * dg_dn,
         a_ns=g + s * dg_ds,
-        gamma_p=p.spontaneous_emission_rate / s - s * dg_ds,
+        gamma_p=1.0 / p.photon_lifetime - g - s * dg_ds,
         gamma_n=1.0 / p.carrier_lifetime + s * dg_dn)
 
 def modulation_response(frequency, current, p: RateEquationParams):

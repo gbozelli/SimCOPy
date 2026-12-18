@@ -29,7 +29,9 @@ def test_ber_from_q(q, ber):
     assert ber_from_q(q) == pytest.approx(ber, abs=0, rel=1e-12)
 
 @pytest.mark.parametrize("i1, i0, s1, s0, expected", [
-    (1.0, 0.0, 0.1, 0.1, 0.5), (1.0, 0.0, 0.3, 0.1, 0.25), (2.0, 1.0, 0.0, 0.0, 1.5), (1.0, 0.2, 0.2, 0.0, 0.2),
+    (1.0, 0.0, 0.1, 0.1, 0.5), (1.0, 0.0, 0.3, 0.1, 0.25), (2.0, 1.0, 0.0, 0.0, 1.5),
+    (1.0, 0.2, 0.2, 0.0, 0.6), (1.0, 0.2, 0.0, 0.2, 0.6), (1.0, 0.2, 0.2, 1e-17, 0.6),
+    (1.0, 0.2, 1e-17, 0.2, 0.6),
 ])
 def test_optimal_threshold(i1, i0, s1, s0, expected):
     assert optimal_threshold(i1, i0, s1, s0) == pytest.approx(expected, abs=1e-15)
@@ -109,7 +111,6 @@ def test_measure_pam_with_little_noise_has_no_errors(k):
     m = measure_pam(x, bits, k, 4, guard=4)
     assert m.errors == 0 and m.symbol_errors == 0
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("seed", [0, 1])
 def test_noiseless_one_level_is_decided_right(seed):
     rng = np.random.default_rng(seed)

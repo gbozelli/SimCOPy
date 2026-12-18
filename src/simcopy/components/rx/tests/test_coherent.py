@@ -1,3 +1,4 @@
+from dataclasses import replace
 import numpy as np
 import pytest
 
@@ -108,8 +109,19 @@ def test_noise_is_reproducible_and_independent_per_photodiode(n_pol, seed):
 def test_output_is_electrical_with_the_signal_identity(n_pol, channel_id):
     s = field(0.01, 0.01, channel_id=channel_id)
     y = CoherentFrontEnd(QUIET, RS, n_pol=n_pol)([s, field(np.sqrt(1e-3))], context())
-    assert (y.domain, y.n_pol, y.channel_id, y.geometry) == (Domain.ELECTRICAL, n_pol, channel_id,
-                                                              s.geometry)
+    assert (y.domain, y.n_pol, y.channel_id, y.geometry) == \
+        (Domain.ELECTRICAL, n_pol, channel_id, replace(s.geometry, n_pol=n_pol))
+
+
+@pytest.mark.parametrize("channel_id", [0, 2])
+@pytest.mark.parametrize("powers", [(0.01, 0.01), (0.02, 0.0)])
+def test_single_polarization_receiver_detects_only_x(channel_id, powers):
+    s = field(*powers, channel_id=channel_id)
+    y = CoherentFrontEnd(QUIET, RS, n_pol=1)([s, field(np.sqrt(1e-3))], context())
+    x_only = CoherentFrontEnd(QUIET, RS, n_pol=1)([field(powers[0], channel_id=channel_id),
+                                                   field(np.sqrt(1e-3))], context())
+    assert y.samples.shape[0] == y.geometry.n_pol == 1
+    assert y.samples == pytest.approx(x_only.samples, abs=0)
 
 
 @pytest.mark.parametrize("inputs", ["one", "three", "not_a_list"])

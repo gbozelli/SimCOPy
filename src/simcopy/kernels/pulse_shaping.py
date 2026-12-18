@@ -10,6 +10,10 @@ def raised_cosine_response(freq, symbol_rate: float, rolloff: float) -> np.ndarr
     f1, f2 = 0.5 * symbol_rate * (1.0 - rolloff), 0.5 * symbol_rate * (1.0 + rolloff)
     h = np.zeros_like(f)
     h[f <= f1] = 1.0
+    if rolloff == 0.0:
+        # As raias em |f| = Rs/2 se somam ao dobrar o espectro: 1/2 de cada lado fecha o
+        # critério de Nyquist.
+        h[np.isclose(f, f1, rtol=1e-9, atol=0.0)] = 0.5
     edge = (f > f1) & (f < f2)
     if rolloff > 0.0:
         h[edge] = 0.5 * (1.0 + np.cos(np.pi * (f[edge] - f1) / (rolloff * symbol_rate)))

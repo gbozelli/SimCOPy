@@ -67,3 +67,9 @@ def test_same_seed_same_noise(seed):
     z = amplify(a, 10.0, 1e-17, 1e12, np.random.default_rng(seed + 1))
     assert np.array_equal(x, y)
     assert not np.array_equal(x, z)
+
+@pytest.mark.parametrize("gain", [1.0, 0.5, 0.0])
+@pytest.mark.parametrize("noise_figure", [1.0, 3.16])
+def test_nsp_needs_gain_above_one(gain, noise_figure):
+    with pytest.raises(ValueError, match="ganho"):
+        nsp_from_noise_figure(noise_figure, gain)

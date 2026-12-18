@@ -9,6 +9,8 @@ def ase_psd(n_sp, gain, frequency):
 
 def nsp_from_noise_figure(noise_figure, gain):
     """Fator de emissão espontânea n_sp que dá a figura de ruído F_n (linear) no ganho G (linear)."""
+    if gain <= 1.0:
+        raise ValueError(f"n_sp só é definido com ganho > 1 (G = {gain})")
     return (gain * noise_figure - 1.0) / (2.0 * (gain - 1.0))
 
 def amplify(field, gain, psd, sampling_rate, rng=None):

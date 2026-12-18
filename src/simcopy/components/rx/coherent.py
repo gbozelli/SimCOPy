@@ -1,6 +1,6 @@
 """Receptor coerente: oscilador local travado, híbrida de 90 graus e detecção balanceada."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
 from ...config.system import PhotodiodeConfig
@@ -34,6 +34,8 @@ class LockedLocalOscillator:
 class CoherentFrontEnd:
     """[sinal óptico, oscilador local] -> corrente complexa I + i·Q [A], uma linha por
     polarização detectada (`n_pol` = 1 ou 2).
+    Com `n_pol` = 1 e um campo (2, N), como o que sai do mux, só a polarização X é detectada, e a
+    geometria da saída passa a ter uma polarização.
     """
     photodiode: PhotodiodeConfig
     symbol_rate: float
@@ -67,4 +69,5 @@ class CoherentFrontEnd:
             quadrature = apply_response(currents[2] - currents[3], h)
             out.append(in_phase + 1j * quadrature)
         return Waveform(samples=np.array(out), grid=grid, domain=Domain.ELECTRICAL,
-                        geometry=signal.geometry, channel_id=signal.channel_id)
+                        geometry=replace(signal.geometry, n_pol=self.n_pol),
+                        channel_id=signal.channel_id)

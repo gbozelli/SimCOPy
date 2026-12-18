@@ -137,7 +137,6 @@ def test_strong_compression_is_overdamped(current):
     x = s - ss.photon_density
     assert np.count_nonzero(np.diff(np.sign(x)) != 0) == 0
 
-@pytest.mark.xfail(strict=True, raises=ZeroDivisionError)
 @pytest.mark.parametrize("current", [5e-3, 10e-3])
 def test_linearize_below_threshold_without_spontaneous_emission(current):
     ss = linearize(current, PROFESSOR)
