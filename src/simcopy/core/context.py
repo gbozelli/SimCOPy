@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import numpy as np
-from .grid import TimeGrid
+from .signal import TimeGrid
 
 def _stable_key(k: int | str) -> int:
     return k if isinstance(k, int) else int.from_bytes(

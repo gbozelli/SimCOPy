@@ -1,13 +1,13 @@
 """Modulador em quadratura do transmissor coerente."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
 from ...config.components import IQImpairments, IQMZMConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, Waveform
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.modulator.mzm import arcsin_predistortion, iq_field
+from ...core.signal import Domain, Signal, SignalError
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.tx.modulator import arcsin_predistortion, iq_field
 from .modulator import arm_amplitudes
 
 @dataclass(frozen=True)
@@ -18,9 +18,9 @@ class IQModulator:
     As tensões são normalizadas por V_π: cada MZM fica no nulo, e `drive_depth` é a excursão.
     """
     mzm: IQMZMConfig
-    iq: IQImpairments = IQImpairments()
-    drive_depth: float = 1.0
-    predistortion: bool = True
+    iq: IQImpairments
+    drive_depth: float
+    predistortion: bool
     id: str = "tx.modulator"
     output_unit: ClassVar[str] = "sqrt(W)"
 
@@ -31,7 +31,7 @@ class IQModulator:
             return arcsin_predistortion(np.clip(s, -limit, limit), 1.0, self.drive_depth)
         return 0.5 * self.drive_depth * s
 
-    def __call__(self, xs, ctx: SimContext) -> Waveform:
+    def __call__(self, xs, ctx: SimContext) -> Signal:
         if not isinstance(xs, (list, tuple)) or len(xs) != 2:
             raise SignalError(f"{self.id}: espera duas entradas, a portadora e o sinal eletrico.")
         carrier, drive = xs
@@ -41,7 +41,7 @@ class IQModulator:
                   for s in drive.samples]
         if drive.n_pol == 1:
             fields.append(np.zeros_like(fields[0]))
-        return carrier.with_samples(np.array(fields))
+        return replace(carrier, samples=np.array(fields), symbol_rate=drive.symbol_rate)
 
     def _modulate(self, carrier: np.ndarray, s: np.ndarray, grid) -> np.ndarray:
         """Um modulador IQ: portadora (N,) e sinal elétrico (N,) -> campo (N,)."""

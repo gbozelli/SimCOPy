@@ -6,11 +6,15 @@ import numpy as np
 from ...config.components import CWLaserConfig, RateEquationLaserConfig
 from ...config.resolve import ResolvedRateEquationLaser, resolve_rate_equation_laser
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError
 from ...core.units import facet_power
-from ...kernels.laser.cw import cw_field
-from ...kernels.laser.rate_equations import (RateEquationParams, derivatives, integrate,
-                                             steady_state)
+from ...kernels.tx.laser.cw import cw_field
+from ...kernels.tx.laser.rate_equations import (MAX_SUBSTEP, RateEquationParams, derivatives,
+                                                integrate, steady_state)
+
+# Chaves dos sorteios dos lasers do transmissor, por canal
+TX_LASER_RNG_ROLE = "tx_laser_phase"
+DML_RNG_ROLE = "tx_laser_noise"
 
 def rate_equation_params(cfg: RateEquationLaserConfig,
                          r: ResolvedRateEquationLaser) -> RateEquationParams:
@@ -22,28 +26,29 @@ def rate_equation_params(cfg: RateEquationLaserConfig,
         gain_compression=cfg.gain_compression,
         linewidth_enhancement=cfg.linewidth_enhancement)
 
-def _rng(x: Waveform, ctx: SimContext, role: str, who: str) -> np.random.Generator:
+def _rng(x: Signal, ctx: SimContext, role: str, who: str) -> np.random.Generator:
     if x.channel_id is None:
         raise SignalError(f"{who} precisa de channel_id para sortear o ruido "
                           f"(ctx.rng_for(canal, '{role}')).")
     return ctx.rng_for(x.channel_id, role)
 
-def _optical(x: Waveform, field_x: np.ndarray, channel_offset: float) -> Waveform:
+def _optical(x: Signal, field_x: np.ndarray, channel_offset: float) -> Signal:
     samples = np.zeros((2, field_x.size), dtype=complex)
     samples[0] = field_x
-    return Waveform(samples=samples, grid=x.grid, domain=Domain.OPTICAL,
-                    geometry=x.geometry, f0=channel_offset, channel_id=x.channel_id)
+    return Signal(samples=samples, grid=x.grid, domain=Domain.OPTICAL,
+                  geometry=x.geometry, symbol_rate=x.symbol_rate,
+                  reference_offset=channel_offset, channel_id=x.channel_id)
 
 @dataclass(frozen=True)
 class CWLaser:
     """Laser de onda contínua. A entrada só dá a grade e o canal."""
     laser: CWLaserConfig
     frequency: float                  # frequência absoluta do canal [Hz]
+    rng_role: str                     # chave do sorteio do ruído de fase
     frequency_offset: float = 0.0     # desvio do laser em relação ao canal [Hz]
-    rng_role: str = "tx_laser_phase"
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         rng = _rng(x, ctx, self.rng_role, "CWLaser")
         field_x = cw_field(x.grid.n_samples, x.grid.dt, self.laser.power,
                            self.laser.linewidth, self.frequency_offset, rng)
@@ -56,16 +61,16 @@ class DirectModulatedLaser:
     frequency: float                  # frequência absoluta do canal [Hz]
     bias_ratio: float                 # I_b/I_th
     modulation_ratio: float           # I_m/I_th
-    noise: bool = True
-    max_step: float = 0.1e-12         # subpasso máximo do integrador [s]
+    noise: bool
+    max_step: float = MAX_SUBSTEP     # subpasso máximo do integrador [s]
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
 
-    def current(self, x: Waveform) -> np.ndarray:
+    def current(self, x: Signal) -> np.ndarray:
         """Corrente de acionamento I(t) [A] para o sinal elétrico x."""
         i_th = resolve_rate_equation_laser(self.laser, self.frequency).threshold_current
         return i_th * (self.bias_ratio + self.modulation_ratio * x.samples[0].real)
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, "DirectModulatedLaser")
         r = resolve_rate_equation_laser(self.laser, self.frequency)
         p = rate_equation_params(self.laser, r)
@@ -73,7 +78,7 @@ class DirectModulatedLaser:
         n0, s0 = steady_state(current[0], p)
         rng, phi0 = None, 0.0
         if self.noise:
-            rng = _rng(x, ctx, "tx_laser_noise", "DirectModulatedLaser")
+            rng = _rng(x, ctx, DML_RNG_ROLE, "DirectModulatedLaser")
             phi0 = rng.uniform(0.0, 2 * np.pi)
         _, s, phi = integrate(current, x.grid.dt, p, n0, s0, phi0=phi0,
                               max_step=self.max_step, rng=rng)

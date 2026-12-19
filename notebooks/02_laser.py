@@ -48,10 +48,10 @@ from simcopy.components.tx.laser import rate_equation_params
 from simcopy.config.resolve import resolve_rate_equation_laser
 from simcopy.config.components import RateEquationLaserConfig
 from simcopy.core.units import C_LIGHT, Q_ELECTRON, facet_power
-from simcopy.kernels.laser.cw import cw_field
-from simcopy.kernels.laser.rate_equations import gain, integrate, steady_state
-from simcopy.kernels.laser.small_signal import (bandwidth_3db, linearize, modulation_response,
-                                                normalized_modulation_response)
+from simcopy.kernels.tx.laser.cw import cw_field
+from simcopy.kernels.tx.laser.rate_equations import gain, integrate, steady_state
+from simcopy.kernels.tx.laser.small_signal import (bandwidth_3db, linearize, modulation_response,
+                                                   normalized_modulation_response)
 
 f0 = C_LIGHT / 1550e-9                                 # frequência do laser [Hz]
 config = RateEquationLaserConfig(
@@ -449,10 +449,10 @@ print(f"maior diferença na variância: {np.max(np.abs(measured / expected - 1))
 # %%
 from simcopy.components.tx.imdd_driver import NRZDriver
 from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser
+from simcopy.components.tx.mapper import Mapper
 from simcopy.config.components import CWLaserConfig, ElectricalFilterConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, SignalGeometry
+from simcopy.core.signal import Bits, SignalGeometry, TimeGrid
 
 bit_rate, sps, n_bits = 10e9, 100, 256                 # 100 amostras por bit: 1 ps
 bits = np.random.default_rng(3).integers(0, 2, n_bits)
@@ -460,13 +460,13 @@ grid = TimeGrid(bit_rate * sps, n_bits * sps)
 ctx = SimContext(grid=grid, root_seed=1)
 geometry = SignalGeometry(n_symbols=n_bits, bits_per_symbol=1, samples_per_symbol=sps, n_pol=1)
 driver = NRZDriver(bit_rate, ElectricalFilterConfig(filter_order=4, bandwidth_factor=1.0), channel_id=0)
-x = driver(Bits(bits[None, :].astype(np.uint8), geometry), ctx)
+x = driver(Mapper("OOK", bit_rate)(Bits(bits[None, :].astype(np.uint8), geometry), ctx), ctx)
 
 direct = DirectModulatedLaser(dataclasses.replace(config, gain_compression=params_eps.gain_compression),
-                              f0, bias_ratio=1.2, modulation_ratio=1.8)
+                              f0, bias_ratio=1.2, modulation_ratio=1.8, noise=True)
 with_noise = direct(x, ctx)
 without_noise = dataclasses.replace(direct, noise=False)(x, ctx)
-continuous = CWLaser(CWLaserConfig(power=with_noise.power, linewidth=1e6), f0)(x, ctx)
+continuous = CWLaser(CWLaserConfig(power=with_noise.power, linewidth=1e6), f0, rng_role="tx_laser_phase")(x, ctx)
 
 time = grid.time * 1e9
 field = without_noise.samples[0]
@@ -525,7 +525,7 @@ plt.show()
 # A modulação direta ocupa 85 GHz, 3,4 vezes mais que a mesma forma de pulso sem chirp. O espectro também não é simétrico: a maior parte vai para o azul, por causa das subidas.
 # Na fibra, um espectro mais largo sofre mais com a dispersão, e os pulsos alargam mais. Por isso a modulação direta é pouco usada a partir de uns 5 Gb/s [1, seção 3.4.2]. Para taxas maiores, o laser fica em onda contínua, e quem modula é um dispositivo separado. É o assunto do próximo notebook.
 #
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/laser/tests' e 'components/tx/tests/test_laser.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tx/laser/tests' e 'components/tx/tests/test_laser.py').
 
 # %% [markdown]
 # ## Referências

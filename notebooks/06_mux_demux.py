@@ -28,13 +28,12 @@ import matplotlib.pyplot as plt
 from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
-from simcopy.components.optical.wdm import Demultiplexer, Multiplexer
+from simcopy.components.link.wdm import Demultiplexer, Multiplexer
 from simcopy.config.components import OpticalFilterConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
-from simcopy.kernels.pulse_shaping import root_raised_cosine_response
-from simcopy.kernels.wdm import apply_optical_filter, bandpass_response, frequency_shift
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
+from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
+from simcopy.kernels.link.wdm import apply_optical_filter, bandpass_response, frequency_shift
 
 symbol_rate, rolloff, spacing = 50e9, 0.2, 75e9
 power = 1e-3                                           # de cada canal [W]
@@ -57,7 +56,7 @@ def qpsk_channel(seed):
     return field
 
 def waveform(field, k):
-    return Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, f0=offsets[k], channel_id=k)
+    return Signal(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, reference_offset=offsets[k], channel_id=k)
 
 channels = [qpsk_channel(seed) for seed in range(4)]
 ctx = SimContext(grid=grid, root_seed=1)
@@ -204,7 +203,7 @@ plt.show()
 # Com 70 GHz, o supergaussiano deixa passar 0,04% da potência, e a penalidade é desprezível. O gaussiano deixa passar 14%, e a penalidade é de 0,56 dB.
 # Diminuir a banda reduz o vazamento, mas também corta o próprio canal. Então o melhor filtro é o que é plano no meio e cai rápido nas bordas, e por isso usamos o supergaussiano de ordem 3 nos sistemas com vários canais.
 #
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_wdm.py' e 'components/optical/tests/test_wdm.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/link/tests/test_wdm.py' e 'components/link/tests/test_wdm.py').
 
 # %% [markdown]
 # ## Referências

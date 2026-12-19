@@ -2,12 +2,12 @@ import numpy as np
 import pytest
 
 from simcopy.components.rx.adc import ADC, BlindReceiver
-from simcopy.config.components import ADCConfig
+from simcopy.config.components import ADCConfig, DSPConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import DigitalSignal, Domain, SignalError, SignalGeometry, Waveform
-from simcopy.kernels.mapping import map_bits, nearest_points
-from simcopy.kernels.pulse_shaping import raised_cosine_response, shape_pulses
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
+from simcopy.kernels.common.mapping import map_bits, nearest_points
+from simcopy.kernels.rx.adc import resample
+from simcopy.kernels.tx.pulse_shaping import raised_cosine_response, shape_pulses
 
 RS = 32e9
 N_SYMBOLS = 512
@@ -18,7 +18,7 @@ def electrical(sps=8, n_pol=2, seed=0, channel_id=1, domain=Domain.ELECTRICAL):
     n = N_SYMBOLS * sps
     s = rng.normal(size=(n_pol, n)) + 1j * rng.normal(size=(n_pol, n))
     g = SignalGeometry(n_symbols=N_SYMBOLS, bits_per_symbol=2, samples_per_symbol=sps, n_pol=n_pol)
-    return Waveform(samples=s, grid=TimeGrid(sps * RS, n), domain=domain, geometry=g, channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(sps * RS, n), domain=domain, geometry=g, channel_id=channel_id)
 
 
 def context(x, seed=1):
@@ -57,17 +57,19 @@ def test_quantization_error_is_at_most_half_a_step(bits, full_scale, n_pol):
 def test_output_keeps_identity_at_the_dsp_rate(grid_sps, n_pol, channel_id):
     x = electrical(grid_sps, n_pol, channel_id=channel_id)
     y = ADC(ADCConfig(), RS)(x, context(x))
-    assert isinstance(y, DigitalSignal)
+    assert isinstance(y, Signal)
     assert (y.samples_per_symbol, y.n_pol, y.channel_id, y.symbol_rate) == (2, n_pol, channel_id, RS)
     assert y.geometry.n_symbols == x.geometry.n_symbols
 
 
-@pytest.mark.parametrize("grid_sps,adc_sps", [(8, 3), (6, 4), (4, 8)])
-@pytest.mark.parametrize("bits", [0, 12])
-def test_grid_rate_must_be_a_multiple_of_the_adc_rate(grid_sps, adc_sps, bits):
+@pytest.mark.parametrize("grid_sps,adc_sps", [(8, 3), (6, 4), (4, 8), (15, 2)])
+@pytest.mark.parametrize("offset", [0, 5])
+def test_fractional_rate_is_resampled(grid_sps, adc_sps, offset):
     x = electrical(grid_sps)
-    with pytest.raises(SignalError, match="multiplo"):
-        ADC(ADCConfig(adc_sps, bits), RS)(x, context(x))
+    y = ADC(ADCConfig(adc_sps, 0), RS, offset)(x, context(x))
+    expected = resample(np.roll(x.samples, -offset, axis=1), N_SYMBOLS * adc_sps)
+    assert y.samples == pytest.approx(expected, abs=0)
+    assert y.grid == TimeGrid(adc_sps * RS, N_SYMBOLS * adc_sps)
 
 
 @pytest.mark.parametrize("bits", [0, 12])
@@ -89,7 +91,7 @@ def received(modulation, n_pol, seed, offset, n=4096):
         c, sn = np.cos(0.4), np.sin(0.4)
         s = np.array([[c, -sn], [sn, c]]) @ s
     g = SignalGeometry(n_symbols=n, bits_per_symbol=k, samples_per_symbol=2, n_pol=n_pol)
-    return DigitalSignal(samples=s, symbol_rate=RS, geometry=g, channel_id=3)
+    return Signal.at_rate(samples=s, symbol_rate=RS, geometry=g, channel_id=3)
 
 
 def digital_context(x, seed=1):
@@ -102,7 +104,7 @@ def digital_context(x, seed=1):
 @pytest.mark.parametrize("seed", [0, 1])
 def test_blind_receiver_lands_on_the_constellation(modulation, n_pol, offset, seed):
     x = received(modulation, n_pol, seed, offset)
-    y = BlindReceiver(modulation)(x, digital_context(x)).samples[:, 200:-200]
+    y = BlindReceiver(modulation, DSPConfig())(x, digital_context(x)).samples[:, 200:-200]
     assert np.sqrt(np.mean(np.abs(y - nearest_points(y, modulation)) ** 2)) < 0.02
 
 
@@ -111,14 +113,14 @@ def test_blind_receiver_lands_on_the_constellation(modulation, n_pol, offset, se
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_blind_receiver_estimates_the_frequency_offset(modulation, offset, n_pol):
     x = received(modulation, n_pol, 0, offset)
-    assert BlindReceiver(modulation).frequency_offset(x) == pytest.approx(offset * RS, rel=0.01)
+    assert BlindReceiver(modulation, DSPConfig()).frequency_offset(x) == pytest.approx(offset * RS, rel=0.01)
 
 
 @pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_blind_receiver_output_is_one_sample_per_symbol(modulation, n_pol):
     x = received(modulation, n_pol, 0, 0.0, n=1024)
-    y = BlindReceiver(modulation)(x, digital_context(x))
+    y = BlindReceiver(modulation, DSPConfig())(x, digital_context(x))
     assert (y.samples.shape, y.samples_per_symbol, y.channel_id, y.symbol_rate) == \
         ((n_pol, 1024), 1, 3, RS)
 
@@ -128,7 +130,7 @@ def test_blind_receiver_output_is_one_sample_per_symbol(modulation, n_pol):
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_symbols_and_offset_match_the_separate_calls(modulation, offset, n_pol):
     x = received(modulation, n_pol, 0, offset, n=2048)
-    receiver = BlindReceiver(modulation)
+    receiver = BlindReceiver(modulation, DSPConfig())
     symbols, estimated = receiver.symbols_and_offset(x)
     alone = receiver(x, digital_context(x))
     assert symbols.samples == pytest.approx(alone.samples, abs=0)
@@ -140,9 +142,9 @@ def test_symbols_and_offset_match_the_separate_calls(modulation, offset, n_pol):
 @pytest.mark.parametrize("modulation", ["QPSK", "16QAM"])
 def test_blind_receiver_needs_two_samples_per_symbol(sps, modulation):
     s = np.ones((1, 256 * sps), dtype=complex)
-    x = DigitalSignal(samples=s, symbol_rate=RS,
-                      geometry=SignalGeometry(n_symbols=256, bits_per_symbol=2, samples_per_symbol=sps, n_pol=1))
+    x = Signal.at_rate(samples=s, symbol_rate=RS,
+                       geometry=SignalGeometry(n_symbols=256, bits_per_symbol=2, samples_per_symbol=sps, n_pol=1))
     with pytest.raises(SignalError, match="2 amostras por simbolo"):
-        BlindReceiver(modulation)(x, digital_context(x))
+        BlindReceiver(modulation, DSPConfig())(x, digital_context(x))
     with pytest.raises(SignalError, match="2 amostras por simbolo"):
-        BlindReceiver(modulation).frequency_offset(x)
+        BlindReceiver(modulation, DSPConfig()).frequency_offset(x)
