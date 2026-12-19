@@ -37,21 +37,22 @@ class IQModulator:
         carrier, drive = xs
         carrier.require(Domain.OPTICAL, self.id)
         drive.require(Domain.ELECTRICAL, self.id)
-        fields = [self._modulate(carrier.samples[0] / np.sqrt(drive.n_pol), s, drive.grid)
-                  for s in drive.samples]
+        fields = [self._modulate(carrier.samples[0] / np.sqrt(drive.n_pol), s, drive.grid,
+                                 ctx.device) for s in drive.samples]
         if drive.n_pol == 1:
             fields.append(np.zeros_like(fields[0]))
         return replace(carrier, samples=np.array(fields), symbol_rate=drive.symbol_rate)
 
-    def _modulate(self, carrier: np.ndarray, s: np.ndarray, grid) -> np.ndarray:
+    def _modulate(self, carrier: np.ndarray, s: np.ndarray, grid,
+                  device: str = "cpu") -> np.ndarray:
         """Um modulador IQ: portadora (N,) e sinal elétrico (N,) -> campo (N,)."""
         m = self.mzm
         v_i, v_q = self.arm_voltage(s.real), self.arm_voltage(s.imag)
         if self.iq.skew != 0.0:
-            v_i = apply_response(v_i, np.exp(-1j * grid.omega * self.iq.skew))
+            v_i = apply_response(v_i, np.exp(-1j * grid.omega * self.iq.skew), device)
         if m.s21_bandwidth is not None:
             h = lowpass_response(grid.freq, m.s21_bandwidth, "bessel", m.s21_order)
-            v_i, v_q = apply_response(v_i, h), apply_response(v_q, h)
+            v_i, v_q = apply_response(v_i, h, device), apply_response(v_q, h, device)
         a1, a2 = arm_amplitudes(m.insertion_loss_db, m.extinction_ratio_db)
         theta = 0.5 * np.pi + np.deg2rad(self.iq.phase_imbalance_deg)
         q_gain = 10.0 ** (self.iq.gain_imbalance_db / 20.0)

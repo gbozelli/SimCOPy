@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
+from ...core.device import filter_in_frequency
 from ...core.signal import Domain, Signal
 from ...kernels.rx.dsp import dispersion_compensation_response, estimate_frequency_offset
 from ...kernels.tx.pulse_shaping import root_raised_cosine_response
@@ -21,7 +22,7 @@ class DispersionCompensator:
         x.require(Domain.ELECTRICAL, self.id)
         h = dispersion_compensation_response(x.grid.freq, self.beta2_length, self.frequency_shift,
                                              self.beta3_length)
-        return x.with_samples(np.fft.ifft(np.fft.fft(x.samples, axis=1) * h, axis=1))
+        return x.with_samples(filter_in_frequency(x.samples, h, ctx.device, axis=1))
 
 @dataclass(frozen=True)
 class FrequencyOffsetCompensator:
@@ -49,4 +50,4 @@ class MatchedFilter:
     def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         h = root_raised_cosine_response(x.grid.freq, self.symbol_rate, self.rolloff)
-        return x.with_samples(np.fft.ifft(np.fft.fft(x.samples, axis=1) * h, axis=1))
+        return x.with_samples(filter_in_frequency(x.samples, h, ctx.device, axis=1))
