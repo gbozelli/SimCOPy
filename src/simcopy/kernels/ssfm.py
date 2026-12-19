@@ -42,18 +42,6 @@ def propagate(field, omega, p: FiberKernelParams, rng=None,
     """
     field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
-
-    Cada passo é meio passo linear, a parte não linear no meio e outro meio passo linear. O
-    segundo meio passo de um passo é aplicado junto com o primeiro do seguinte, na mesma ida à
-    frequência; a rotação da PMD, que não depende da frequência, fica entre os dois.
-
-    O passo é o maior que gira no máximo max_phase_deg no pico de potência, arredondado para
-    baixo pela escala de STEP_RATIO. O pico é o do campo no meio do passo anterior, corrigido
-    pela atenuação do meio passo que falta.
-
-    positions: distâncias em ordem crescente, de 0 a p.length
-    O passo é encurtado para cair em cada posição, então a sequencia de passos 
-    (e o sorteio da PMD) nao e a mesma de uma chamada sem `positions`.
     """
     field = np.array(field, dtype=complex, copy=True)
     vec = field.shape[0] == 2
