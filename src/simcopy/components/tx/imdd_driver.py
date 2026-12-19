@@ -30,7 +30,8 @@ class NRZDriver:
         x = nrz(symbols.samples[0].real, g.samples_per_symbol, grid.n_samples)
         if self.filter is not None:
             f = self.filter
-            x = apply_response(x, lowpass_response(grid.freq, f.bandwidth_factor * self.symbol_rate,
-                                                   f.filter_type, f.filter_order))
+            h = lowpass_response(grid.freq, f.bandwidth_factor * self.symbol_rate,
+                                 f.filter_type, f.filter_order)
+            x = apply_response(x, h, ctx.device)
         return Signal(samples=x.astype(complex)[None, :], grid=grid, domain=Domain.ELECTRICAL,
                       geometry=g, symbol_rate=self.symbol_rate, channel_id=self.channel_id)

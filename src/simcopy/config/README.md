@@ -82,7 +82,7 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - Cálculo (ou não) da MI e da GMI nos canais coerentes ('mutual_information')
 - Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
 - Precisão do campo na fibra ('precision'): "double" (padrão, complex128) ou "single" (complex64, mais rápida; ver 'kernels/README.md', seção ssfm.py)
-- Onde roda a fibra ('device'): "cpu" (padrão) ou "gpu", que pede o CuPy (`pip install -e ".[gpu]"`) e uma GPU NVIDIA
+- Onde rodam a fibra e os filtros na FFT ('device'): "cpu" (padrão) ou "gpu", que pede o CuPy (`pip install -e ".[gpu]"`) e uma GPU NVIDIA. Na GPU vão a fibra, os filtros elétricos (acionamento, modulador, fotodetectores), os filtros ópticos do mux e do demux, a compensação da dispersão, o filtro casado e a reamostragem do ADC
 - FFT da fibra no processador ('fft'): "numpy" (padrão) ou "mkl", que pede o mkl_fft (`pip install -e ".[mkl]"`) e muda o resultado no arredondamento (ver 'core/README.md'). Na GPU, não é usada
 - Canais medidos ('measured_channels'): os índices dos canais que são recebidos e medidos, por exemplo `[2]`; sem a chave, todos. Os outros canais continuam a ser transmitidos e a passar pela fibra
 - Threads ('threads'): quantos estágios independentes rodam ao mesmo tempo, como os receptores dos canais, e se as duas polarizações da FFT da fibra vão em threads separadas; sem a chave, uma por núcleo, e 1 roda em sequência. O resultado não muda (ver 'pipelines/README.md')
