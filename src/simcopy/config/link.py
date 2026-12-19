@@ -1,37 +1,39 @@
 """Configuração do enlace: fibra, birrefringência, amplificadores, vãos e mux."""
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 from ..core.units import pmd_ps_sqrt_km_to_si
 from .components import OpticalFilterConfig
 from .errors import ConfigError
+from .levels import advanced, basic, development
 
 @dataclass(frozen=True)
 class BirefringenceConfig:
     # s/√m (0,1 ps/√km), pelo DGD rms: depois de L, o DGD rms é D·√L. Folhas de dados
     # dão o coeficiente pelo DGD médio, que passa para o rms com core.units.pmd_mean_to_rms.
-    pmd_coefficient: float = pmd_ps_sqrt_km_to_si(0.1)
-    correlation_length: float = 50.0             # m
-    enabled: bool = True
+    pmd_coefficient: float = advanced(pmd_ps_sqrt_km_to_si(0.1))
+    correlation_length: float = development(50.0)  # m
+    enabled: bool = advanced(True)
 
 @dataclass(frozen=True)
 class FiberConfig:
-    length: float
-    attenuation: float = 0.2e-3          # dB/m
-    dispersion: float = 16e-6            # s/m^2
-    n2: float = 2.6e-20                  # m^2/W
-    effective_area: float = 80e-12       # m^2
-    birefringence: BirefringenceConfig = field(default_factory=BirefringenceConfig)
-    dispersion_slope: float | None = None
+    length: float = basic()
+    attenuation: float = advanced(0.2e-3)     # dB/m
+    dispersion: float = advanced(16e-6)       # s/m^2
+    n2: float = advanced(2.6e-20)             # m^2/W
+    effective_area: float = advanced(80e-12)  # m^2
+    birefringence: BirefringenceConfig = advanced(factory=BirefringenceConfig)
+    dispersion_slope: float | None = advanced(None)
 
 @dataclass(frozen=True)
 class AmplifierConfig:
-    mode: Literal["fixed_gain", "target_output_power"] = "target_output_power"
-    gain_db: float | None = None
-    output_power: float | None = None       # W/canal, total = N_canais x output_power
-    noise_figure_db: float = 5.0
-    saturation_power: float | None = None   # W
+    mode: Literal["fixed_gain", "target_output_power"] = basic("target_output_power")
+    gain_db: float | None = basic(None)
+    # W/canal, total = N_canais x output_power
+    output_power: float | None = basic(None)
+    noise_figure_db: float = basic(5.0)
+    saturation_power: float | None = advanced(None)  # W
 
     def __post_init__(self):
         if self.mode == "fixed_gain" and self.gain_db is None:
@@ -49,13 +51,13 @@ class AmplifierConfig:
 
 @dataclass(frozen=True)
 class SpanConfig:
-    fiber: FiberConfig
-    amplifier: AmplifierConfig | None = None
+    fiber: FiberConfig = basic()
+    amplifier: AmplifierConfig | None = basic(None)
 
 @dataclass(frozen=True)
 class LinkConfig:
-    spans: tuple[SpanConfig, ...]
-    booster: AmplifierConfig | None = None     # antes da fibra
+    spans: tuple[SpanConfig, ...] = basic()
+    booster: AmplifierConfig | None = basic(None)  # antes da fibra
     @property
     def n_spans(self): return len(self.spans)
 
@@ -66,5 +68,5 @@ class MuxConfig:
     optical_filter = None: soma sem filtro.
     optical_filter != None: cada entrada passa por um filtro centrado no seu canal antes da soma.
     """
-    insertion_loss_db: float = 0.0
-    optical_filter: OpticalFilterConfig | None = None
+    insertion_loss_db: float = advanced(0.0)
+    optical_filter: OpticalFilterConfig | None = advanced(None)

@@ -5,8 +5,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 from ...config.components import ElectricalFilterConfig
 from ...core.context import SimContext
-from ...core.grid import samples_per_symbol
-from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError, samples_per_symbol
 from ...kernels.tx.driver import nrz
 from ...kernels.common.filters import apply_response, lowpass_response
 
@@ -20,7 +19,7 @@ class NRZDriver:
     id: str = "tx.driver"
     output_unit: ClassVar[str] = "adimensional"
 
-    def __call__(self, symbols: DigitalSignal, ctx: SimContext) -> Waveform:
+    def __call__(self, symbols: Signal, ctx: SimContext) -> Signal:
         g = symbols.geometry
         if g.n_pol != 1 or g.samples_per_symbol != 1:
             raise SignalError(f"{self.id}: espera os niveis de uma polarizacao, um por simbolo "
@@ -33,5 +32,5 @@ class NRZDriver:
             f = self.filter
             x = apply_response(x, lowpass_response(grid.freq, f.bandwidth_factor * self.symbol_rate,
                                                    f.filter_type, f.filter_order))
-        return Waveform(samples=x.astype(complex)[None, :], grid=grid, domain=Domain.ELECTRICAL,
-                        geometry=g, channel_id=self.channel_id)
+        return Signal(samples=x.astype(complex)[None, :], grid=grid, domain=Domain.ELECTRICAL,
+                      geometry=g, symbol_rate=self.symbol_rate, channel_id=self.channel_id)

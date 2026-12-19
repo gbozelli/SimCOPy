@@ -8,10 +8,12 @@ version = "0.1.0.dev0"
 description = "Simulador modular de sistemas de comunicacoes opticas (WDM, IMDD e coerente digital)"
 requires-python = ">=3.11"
 license = {text = "MIT"}
-dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0"]
+dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0", "numba>=0.60"]
 
 [project.optional-dependencies]
 figures = ["matplotlib>=3.8"]
+# fibra na GPU (simulation.device = "gpu"), com as bibliotecas do CUDA 12 em pacotes pip
+gpu = ["cupy-cuda12x[ctk]>=13"]
 dev = ["pytest", "ruff", "mypy", "import-linter"]
 
 [project.scripts]
@@ -30,6 +32,12 @@ addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 92
+src = ["src"]
+
+[tool.ruff.lint.flake8-bugbear]
+# os niveis dos parametros (config/levels.py) devolvem um dataclasses.field
+extend-immutable-calls = ["simcopy.config.levels.basic", "simcopy.config.levels.advanced",
+                          "simcopy.config.levels.development"]
 
 [tool.importlinter]
 root_package = "simcopy"

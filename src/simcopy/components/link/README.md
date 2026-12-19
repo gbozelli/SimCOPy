@@ -38,6 +38,16 @@ Com PMD, o passo do SSFM é limitado a um décimo do comprimento da fibra [4]. U
 O tempo é o do referencial que anda com o pulso, e a saída não é atrasada por L/v_g. A saída tem a mesma grade, geometria, canal e `reference_offset` da entrada.
 O bloco também devolve o sinal em várias posições pedidas numa propagação só, com os passos ajustados para cair nas posições [4]. Serve para ver a evolução ao longo da fibra sem propagar de novo a cada posição.
 
+## polarization.py
+
+Divisor (PBS) e combinador (PBC) de feixe por polarização, os dois só no canal coerente de dupla polarização. O combinador fica no transmissor, logo depois dos dois moduladores IQ, e junta as duas portas no campo em X e Y. O divisor fica no receptor, depois do demultiplexador e antes da híbrida, e separa o campo nas duas portas. Os dois recebem e devolvem um campo (2, N).
+O padrão é ideal: eixos alinhados com X e Y, sem perda e sem diafonia, e aí os blocos não mudam o sinal. Três parâmetros tiram o componente do ideal:
+- o ângulo dos eixos do componente em relação a X e Y,
+- a razão de extinção, que deixa vazar para uma porta uma parte do campo da outra,
+- a perda de inserção, igual nas duas portas.
+
+Um ângulo qualquer no divisor é só uma rotação a mais, que o equalizador adaptativo desfaz como desfaz a da fibra. A razão de extinção finita, ao contrário, mistura as portas de um jeito que não é uma rotação, e o DSP não recupera tudo.
+
 ## power.py
 
 Controle da potência de lançamento, no fim do transmissor de cada canal. O campo é multiplicado por √(P/P_in), um fator real, então a forma de onda e a divisão de potência entre as polarizações não mudam. A potência é a média, somando as polarizações. Uma entrada de potência nula é recusada.

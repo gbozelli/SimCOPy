@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 from ...core.context import SimContext
-from ...core.signals import DigitalSignal, SignalError
+from ...core.signal import SignalError
 from ...kernels.common.mapping import BITS_PER_SYMBOL
 from ...kernels.measurement.coherent import (CoherentMeasurement, measure_blind, measure_coherent,
                                              measure_data_aided, normalized_symbols)
@@ -18,7 +18,7 @@ def _inputs(xs, n: int, who: str, what: str):
 
 @dataclass(frozen=True)
 class OOKMeter:
-    """[corrente (Waveform), bits] -> QMeasurement: limiar ótimo, fator Q e erros contados."""
+    """[corrente (Signal), bits] -> QMeasurement: limiar ótimo, fator Q e erros contados."""
     samples_per_symbol: int
     guard: int
     id: str = "measure"
@@ -31,7 +31,7 @@ class OOKMeter:
 
 @dataclass(frozen=True)
 class PAMMeter:
-    """[corrente (Waveform), bits] -> PAMMeasurement: um limiar e um Q por olho."""
+    """[corrente (Signal), bits] -> PAMMeasurement: um limiar e um Q por olho."""
     bits_per_symbol: int
     samples_per_symbol: int
     guard: int
@@ -45,7 +45,7 @@ class PAMMeter:
 
 @dataclass(frozen=True)
 class CoherentMeter:
-    """[corrente I + i·Q (Waveform), bits] -> CoherentMeasurement, sem DSP: o instante dos
+    """[corrente I + i·Q (Signal), bits] -> CoherentMeasurement, sem DSP: o instante dos
     símbolos e o ganho complexo saem daqui."""
     modulation: str
     samples_per_symbol: int
@@ -102,7 +102,7 @@ class InformationMeter:
     def __call__(self, xs, ctx: SimContext) -> InformationMeasurement:
         received, bits = _inputs(xs, 2, self.id,
                                  "os simbolos (ou a corrente) e os bits transmitidos")
-        if not isinstance(received, DigitalSignal):
+        if received.samples_per_symbol != 1:
             y, b, *_ = normalized_symbols(received.samples[0], bits.data[0], self.modulation,
                                           self.samples_per_symbol, self.guard)
             return measure_information(y, b, self.modulation)

@@ -5,8 +5,7 @@ import pytest
 from simcopy.components.tx.iq_driver import NyquistDriver
 from simcopy.components.tx.mapper import Mapper
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, DigitalSignal, Domain, SignalError, SignalGeometry
+from simcopy.core.signal import Bits, Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL
 from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
 
@@ -76,8 +75,8 @@ def test_unknown_pulse_is_refused(pulse, modulation):
 @pytest.mark.parametrize("n_pol", [1, 2])
 def test_refuses_samples_instead_of_symbols(sps, n_pol):
     g = SignalGeometry(n_symbols=128, bits_per_symbol=2, samples_per_symbol=sps, n_pol=n_pol)
-    x = DigitalSignal(samples=np.zeros((n_pol, 128 * sps), dtype=complex), symbol_rate=RS,
-                      geometry=g)
+    x = Signal.at_rate(samples=np.zeros((n_pol, 128 * sps), dtype=complex), symbol_rate=RS,
+                       geometry=g)
     with pytest.raises(SignalError, match="tx.mapper"):
         NyquistDriver(RS, 0.2, "raised_cosine")(x, context(128 * 8))
 

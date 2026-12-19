@@ -38,8 +38,7 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.components.tx.laser import CWLaser
 from simcopy.config.components import CWLaserConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import C_LIGHT
 from simcopy.kernels.tx.modulator import arcsin_predistortion, iq_field, mzm_field, push_pull
 
@@ -64,7 +63,7 @@ def electrical(samples):
     """Sinal elétrico no formato do simcopy"""
     samples = np.atleast_2d(np.asarray(samples, complex))
     geometry = SignalGeometry(n_symbols=bits.size, bits_per_symbol=1, samples_per_symbol=sps, n_pol=1)
-    return Waveform(samples=samples, grid=grid, domain=Domain.ELECTRICAL, geometry=geometry, channel_id=0)
+    return Signal(samples=samples, grid=grid, domain=Domain.ELECTRICAL, geometry=geometry, channel_id=0)
 
 def carrier(linewidth, seed=1):
     """Laser de onda contínua (notebook 02)"""

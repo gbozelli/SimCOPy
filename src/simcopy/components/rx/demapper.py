@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
-from ...core.signals import Bits, DigitalSignal, SignalError
+from ...core.signal import Bits, Signal, SignalError
 from ...kernels.common.mapping import BITS_PER_SYMBOL, demap
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class Demapper:
     id: str = "rx.demapper"
     output_unit: ClassVar[str | None] = None
 
-    def __call__(self, x: DigitalSignal, ctx: SimContext) -> Bits:
+    def __call__(self, x: Signal, ctx: SimContext) -> Bits:
         if self.modulation not in BITS_PER_SYMBOL:
             raise SignalError(f"{self.id}: formato {self.modulation!r}; o demapeador e do "
                               f"coerente: {sorted(BITS_PER_SYMBOL)}.")

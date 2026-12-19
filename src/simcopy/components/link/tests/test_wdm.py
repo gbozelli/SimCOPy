@@ -5,8 +5,7 @@ from simcopy.components.link.wdm import Demultiplexer, Multiplexer
 from simcopy.config.components import OpticalFilterConfig
 from simcopy.config.link import MuxConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.link.wdm import bandpass_response
 
 FS = 64e9
@@ -22,8 +21,8 @@ def geometry(n_pol, sps=16):
 
 def cw(power, reference_offset, n_pol=1, channel_id=None, sps=16, domain=Domain.OPTICAL):
     s = np.full((n_pol, N), np.sqrt(power / n_pol), dtype=complex)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(n_pol, sps),
-                    reference_offset=reference_offset, channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry(n_pol, sps),
+                  reference_offset=reference_offset, channel_id=channel_id)
 
 
 def offsets(n_channels):
@@ -166,3 +165,15 @@ def test_demux_refuses_electrical_input(n_pol, center):
     f = OpticalFilterConfig(bandwidth=SPACING / 2, filter_type="rectangular")
     with pytest.raises(SignalError, match="optical"):
         Demultiplexer(f, center)(cw(1e-3, 0.0, n_pol, domain=Domain.ELECTRICAL), context())
+
+
+@pytest.mark.parametrize("n_channels", [2, 3])
+@pytest.mark.parametrize("other", [TimeGrid(2 * FS, N), TimeGrid(FS, N, t0=1e-9)])
+def test_mux_refuses_inputs_on_different_grids(n_channels, other):
+    offs = offsets(n_channels)
+    xs = [cw(1e-3, f) for f in offs]
+    xs[-1] = Signal(samples=xs[-1].samples, grid=other, domain=Domain.OPTICAL,
+                    geometry=xs[-1].geometry, reference_offset=offs[-1])
+    with pytest.raises(SignalError, match="grades diferentes"):
+        Multiplexer(offs)(xs, context())
+

@@ -3,8 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from ..core.grid import TimeGrid, samples_per_symbol
-from ..core.signals import SignalGeometry
+from ..core.signal import SignalGeometry, TimeGrid, samples_per_symbol
 from ..core.units import (beta2_from_dispersion, beta3_from_dispersion, gamma_from_n2,
                           effective_length,
                           frequency_to_wavelength, db_per_m_to_np_per_m,
