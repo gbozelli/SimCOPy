@@ -49,7 +49,7 @@ import matplotlib.pyplot as plt
 from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import TimeGrid
 from simcopy.core.units import (beta2_from_dispersion, gamma_from_n2, db_per_m_to_np_per_m,
                                 frequency_to_wavelength)
 from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response

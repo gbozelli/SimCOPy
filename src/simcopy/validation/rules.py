@@ -29,7 +29,7 @@ def integer_samples_per_symbol(system, simulation, res):
         if abs(r - round(r)) > 1e-9:
             v.append(Violation("IntegerSamplesPerSymbol", Severity.ERROR,
                 f"Canal {c.index}: fs/Rs = {r:.6f} nao e inteiro.",
-                f"[D-4] exige fs multiplo inteiro de todos os baud rates. "
+                f"fs tem de ser multiplo inteiro de todas as taxas de simbolos. "
                 f"fs = {c.symbol_rate*round(r)/1e9:.2f} GHz resolveria."))
     return v
 
@@ -50,7 +50,7 @@ def fft_size_is_efficient(system, simulation, res):
     if n & (n - 1):
         return [Violation("FFTSizeIsEfficient", Severity.WARNING,
             f"N = {n} nao e potencia de 2.",
-            "GreatestPrimeFactorLimit = 2 no VPI; ativar force_power_of_two.")]
+            "A FFT e mais rapida com potencia de 2; ativar force_power_of_two.")]
     return []
 
 def ssfm_step_resolves_nonlinearity(system, simulation, res):
@@ -76,27 +76,6 @@ def window_fits_symbols(system, simulation, res):
             v.append(Violation("WindowFitsSymbols", Severity.WARNING,
                 f"Canal {c.index}: apenas {rc.n_symbols} simbolos na janela.",
                 "Para medir BER ~1e-3 com 10% de erro sao precisos ~3300 simbolos."))
-    return v
-
-def _blind(c) -> bool:
-    return c.kind == "dcs" and c.rx.dsp is not None and c.rx.dsp.mode == "blind"
-
-def dsp_rate_divides_simulation_rate(system, simulation, res):
-    """
-    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira: o ADC não
-    reamostra por fração. O ADC só existe no coerente com o DSP cego.
-    """
-    v = []
-    for c, rc in zip(system.channels, res.channels):
-        if not _blind(c):
-            continue
-        dsp = c.rx.adc.samples_per_symbol
-        sim = rc.samples_per_symbol
-        if sim % dsp:
-            v.append(Violation("DSPRateDividesSimulationRate", Severity.ERROR,
-                f"Canal {c.index}: o DSP opera a {dsp} amostras/símbolo e a grade a "
-                f"{sim}; {sim}/{dsp} não é inteiro.",
-                f"Use na grade um número de amostras por símbolo múltiplo de {dsp}."))
     return v
 
 def window_holds_whole_symbols(system, simulation, res):
@@ -193,6 +172,18 @@ def single_channel_kind(system, simulation, res):
             "Simule os canais IMDD e os coerentes em sistemas separados.")]
     return []
 
+def measured_channels_exist(system, simulation, res):
+    """Os canais de simulation.measured_channels existem no sistema."""
+    if simulation.measured_channels is None:
+        return []
+    known = {c.index for c in system.channels}
+    missing = sorted(set(simulation.measured_channels) - known)
+    if missing:
+        return [Violation("MeasuredChannelsExist", Severity.ERROR,
+            f"simulation.measured_channels pede os canais {missing}, que nao existem.",
+            f"Use indices entre os dos canais: {sorted(known)}.")]
+    return []
+
 def imdd_wdm_needs_demux_filter(system, simulation, res):
     """No IMDD com mais de um canal, cada receptor precisa do filtro do demux."""
     v = []
@@ -264,9 +255,10 @@ def imdd_power_below_brillouin(system, simulation, res):
 
 ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
-       dsp_rate_divides_simulation_rate, window_holds_whole_symbols, edge_guard_fits_window,
+       window_holds_whole_symbols, edge_guard_fits_window,
        channel_seeds_are_distinct, single_channel_kind, imdd_wdm_needs_demux_filter,
-       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin)
+       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin,
+       measured_channels_exist)
 
 def validate(system: SystemConfig, simulation: SimulationConfig, raise_on_error=False):
     res = resolve(system, simulation)

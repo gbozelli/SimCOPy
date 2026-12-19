@@ -35,8 +35,7 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.components.rx.photodiode import Photodiode
 from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import Q_ELECTRON, dbm_to_w, lin_to_db, w_to_dbm
 from simcopy.kernels.common.filters import apply_response, lowpass_response, noise_bandwidth
 from simcopy.kernels.rx.photodiode import photocurrent, receiver_noise, thermal_density
@@ -224,7 +223,7 @@ receiver = Photodiode(PhotodiodeConfig(responsivity=responsivity, thermal_noise_
 def receive(average_power, seed):
     """Corrente do receptor para uma potência média [W]"""
     field = np.sqrt(2 * average_power * np.clip(pulses, 0, None)).astype(complex)[None, :]
-    x = Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
+    x = Signal(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
     return receiver(x, SimContext(grid=grid, root_seed=seed)).samples[0].real
 
 def decide(current):

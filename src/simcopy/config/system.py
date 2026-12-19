@@ -5,7 +5,7 @@ continuem valendo por um tempo.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from simcopy.core.units import frequency_to_wavelength
 from .channel import (BPSK, DCS_FORMATS, IMDD_FORMATS, OOK, PAM4, QAM16, QAM64, QPSK,
                       SQUARE_QAM_FORMATS, ChannelConfig, CoherentChannel, CoherentReceiver,
@@ -13,8 +13,9 @@ from .channel import (BPSK, DCS_FORMATS, IMDD_FORMATS, OOK, PAM4, QAM16, QAM64, 
                       IMDDReceiver, IMDDTransmitter, Modulation, Pol)
 from .components import (ADCConfig, CWLaserConfig, DSPConfig, ElectricalFilterConfig,
                          IQImpairments, IQMZMConfig, MZMConfig, OpticalFilterConfig,
-                         PhotodiodeConfig, RateEquationLaserConfig)
+                         PhotodiodeConfig, PolarizationBeamConfig, RateEquationLaserConfig)
 from .errors import ConfigError
+from .levels import advanced, basic
 from .link import (AmplifierConfig, BirefringenceConfig, FiberConfig, LinkConfig, MuxConfig,
                    SpanConfig)
 
@@ -54,6 +55,7 @@ __all__ = [
     "OpticalFilterConfig",
     "PhotodiodeConfig",
     "Pol",
+    "PolarizationBeamConfig",
     "RateEquationLaserConfig",
     "SpanConfig",
     "SystemConfig",
@@ -61,11 +63,11 @@ __all__ = [
 
 @dataclass(frozen=True)
 class SystemConfig:
-    channels: tuple[ChannelConfig, ...]
-    link: LinkConfig
-    center_frequency: float = 193.7e12
-    channel_spacing: float = 75e9
-    mux: MuxConfig = field(default_factory=MuxConfig)
+    channels: tuple[ChannelConfig, ...] = basic()
+    link: LinkConfig = basic()
+    center_frequency: float = basic(193.7e12)
+    channel_spacing: float = basic(75e9)
+    mux: MuxConfig = advanced(factory=MuxConfig)
 
     @property
     def n_channels(self): return len(self.channels)

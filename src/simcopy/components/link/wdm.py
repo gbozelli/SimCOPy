@@ -8,10 +8,10 @@ import numpy as np
 from ...config.components import OpticalFilterConfig
 from ...config.link import MuxConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, SignalGeometry, Waveform
+from ...core.signal import Domain, Signal, SignalError, SignalGeometry
 from ...kernels.link.wdm import apply_optical_filter, bandpass_response, frequency_shift
 
-def _response(x: Waveform, center: float, f: OpticalFilterConfig) -> np.ndarray:
+def _response(x: Signal, center: float, f: OpticalFilterConfig) -> np.ndarray:
     return bandpass_response(x.grid.optical_frequency, center, f.bandwidth, f.filter_type,
                              f.filter_order or 1)
 
@@ -26,9 +26,12 @@ class Multiplexer:
     id: str = "mux"
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, xs: list[Waveform], ctx: SimContext) -> Waveform:
+    def __call__(self, xs: list[Signal], ctx: SimContext) -> Signal:
         if len(xs) != len(self.offsets):
             raise SignalError(f"{self.id}: {len(xs)} entradas para {len(self.offsets)} desvios.")
+        grids = {x.grid for x in xs}
+        if len(grids) > 1:
+            raise SignalError(f"{self.id}: as entradas chegaram em grades diferentes: {grids}.")
         time = xs[0].grid.time
         total = np.zeros((2, xs[0].grid.n_samples), dtype=complex)
         for k, (x, offset) in enumerate(zip(xs, self.offsets)):
@@ -43,8 +46,8 @@ class Multiplexer:
                 s = apply_optical_filter(s, _response(x, offset, self.mux.optical_filter))
             total += s
         total *= 10.0 ** (-self.mux.insertion_loss_db / 20.0)
-        return Waveform(samples=total, grid=xs[0].grid, domain=Domain.OPTICAL,
-                        geometry=xs[0].geometry, reference_offset=0.0, channel_id=None)
+        return Signal(samples=total, grid=xs[0].grid, domain=Domain.OPTICAL,
+                      geometry=xs[0].geometry, reference_offset=0.0, channel_id=None)
 
 @dataclass(frozen=True)
 class Demultiplexer:
@@ -61,8 +64,8 @@ class Demultiplexer:
     id: str = "rx.demux"
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.OPTICAL, self.id)
-        return Waveform(samples=apply_optical_filter(x.samples, _response(x, self.center, self.filter)),
-                        grid=x.grid, domain=Domain.OPTICAL, geometry=self.geometry or x.geometry,
-                        reference_offset=x.reference_offset, channel_id=self.channel_id)
+        return Signal(samples=apply_optical_filter(x.samples, _response(x, self.center, self.filter)),
+                      grid=x.grid, domain=Domain.OPTICAL, geometry=self.geometry or x.geometry,
+                      reference_offset=x.reference_offset, channel_id=self.channel_id)

@@ -95,7 +95,7 @@ def test_symbol_metrics_per_polarization(name, n_pol):
     y = np.array([_awgn(a[p], snrs[p], p) for p in range(n_pol)])
     m = symbol_metrics(y, b, name, gain=1.0, phase=0.0, delay=0, first_symbol=0, last_symbol=2000)
     assert m.snr_db_pol == pytest.approx(snrs, abs=0.3)
-    assert len(m.ber_pol) == len(m.mi_pol) == n_pol
+    assert len(m.ber_pol) == n_pol
     assert m.n_symbols == 2000 * n_pol
 
 @pytest.mark.parametrize("name", ["QPSK", "16QAM", "64QAM"])

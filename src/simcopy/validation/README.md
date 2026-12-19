@@ -52,7 +52,6 @@ Regras de amostragem e grade:
 - RequiresNyquistSatisfied (erro): a banda ocupada pelos canais, com a margem de alargamento da simulação, precisa caber em metade da taxa de amostragem,
 - IntegerSamplesPerSymbol (erro): a taxa de amostragem precisa ser múltipla inteira da taxa de símbolos de todos os canais,
 - FFTSizeIsEfficient (aviso): o número de amostras não é potência de 2, e a FFT fica mais lenta,
-- DSPRateDividesSimulationRate (erro): no coerente com DSP cego, as amostras por símbolo do ADC precisam dividir as da grade, pois o ADC só faz dizimação inteira. O ADC só existe nesse caso.
 
 Regras de janela e medida:
 - WindowFitsSymbols (aviso): menos de 1024 símbolos na janela, poucos para medir a BER,
@@ -62,10 +61,11 @@ Regras de janela e medida:
 
 Regras de canais e enlace:
 - SingleChannelKind (erro): canais IMDD e coerentes no mesmo sistema, que a montagem não cobre,
+- MeasuredChannelsExist (erro): simulation.measured_channels pede um canal que não está no sistema,
 - IMDDWDMNeedsDemuxFilter (erro): no IMDD com mais de um canal, cada receptor precisa do filtro do demux (rx.optical_filter),
 - ChannelsDoNotOverlap (aviso): o espaçamento entre canais vizinhos é menor que a banda ocupada por eles,
 - SSFMStepResolvesNonlinearity (aviso): o passo máximo da SSFM é maior que um décimo do comprimento não linear da fibra,
-- IMDDPowerBelowBrillouin (aviso): no IMDD, a potência por canal que entra numa fibra longa passa do limiar do Brillouin, efeito que o simulador não tem.
+- IMDDPowerBelowBrillouin (aviso): no IMDD, a potência por canal que entra numa fibra longa passa do limiar do Brillouin, efeito que o simulador não tem. O espalhamento Brillouin estimulado devolve a potência que passa do limiar para trás, e o modelo dele exigiria propagar a onda contrária na fibra. Por isso o simulador não tem o modelo, e o aviso aponta os casos em que o resultado deixa de valer.
 
 Regras do canal coerente:
 - CoherentNeedsCarrierRecovery (aviso): sem DSP no receptor, a portadora não é recuperada, e um oscilador local livre ou com desvio de frequência faz a constelação girar,

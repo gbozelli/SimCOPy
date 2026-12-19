@@ -1,13 +1,13 @@
-"""Medida do receptor coerente: sincronismo, EVM, BER, fator Q, MI e GMI."""
+"""Medida do receptor coerente: sincronismo, EVM, BER e fator Q. MI e GMI ficam em
+'information.py'."""
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 from scipy.special import erfc, erfcinv
 from .q_factor import ber_from_q, level_statistics, q_factor
-from .data_aided import data_aided_receiver
-from .information import information_rates
+from .data_aided import timing_and_frequency
 from ..common.mapping import (BINARY_PER_QUADRATURE, BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY,
-                              constellation, decision_components, demap, map_bits, nearest_points)
+                              decision_components, demap, map_bits, nearest_points)
 
 @dataclass(frozen=True)
 class CoherentMeasurement:
@@ -29,10 +29,6 @@ class CoherentMeasurement:
     snr_db_pol: tuple = ()        # por polarizacao (X, Y)
     ber_pol: tuple = ()
     ser_pol: tuple = ()
-    mi: float = 0.0               # informacao mutua [bits por simbolo, por polarizacao]
-    gmi: float = 0.0              # informacao mutua generalizada [bits por simbolo, por polarizacao]
-    mi_pol: tuple = ()
-    gmi_pol: tuple = ()
     phase_slips: int = 0          # saltos de fase do receptor cego, contados contra os dados
 
 def ber_square_qam(snr, modulation: str):
@@ -51,7 +47,7 @@ def ber_16qam(snr):
 def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float, delay: int,
                    first_symbol: int, last_symbol: int, phase_slips: int = 0) -> CoherentMeasurement:
     """Métricas de símbolos já normalizados (n_pol, n) contra os bits transmitidos (n_pol, n·k):
-    EVM, erros de símbolo e de bit, MI e GMI, no total e por polarização.
+    EVM, erros de símbolo e de bit, no total e por polarização.
     """
     y = np.atleast_2d(np.asarray(received, dtype=complex))
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
@@ -75,8 +71,6 @@ def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float
         q = float(np.sqrt(2.0) * erfcinv(2.0 * ber_q)) if ber_q > 0 else float("inf")
     with np.errstate(divide="ignore"):
         snr_pol = tuple(float(v) for v in -10.0 * np.log10(noise / power))
-    points = constellation(modulation)
-    rates = [information_rates(y[p], a[p], points) for p in range(y.shape[0])]
     return CoherentMeasurement(
         q=q, ber_q=ber_q, ber_counted=float(bit_errors.sum() / b.size), errors=int(bit_errors.sum()),
         n_bits=int(b.size), evm=evm,
@@ -86,24 +80,21 @@ def symbol_metrics(received, bits, modulation: str, *, gain: float, phase: float
         symbol_errors=int(sym_errors.sum()), n_symbols=int(a.size), snr_db_pol=snr_pol,
         ber_pol=tuple(float(e / b.shape[1]) for e in bit_errors),
         ser_pol=tuple(float(e / a.shape[1]) for e in sym_errors),
-        mi=float(np.mean([r[0] for r in rates])), gmi=float(np.mean([r[1] for r in rates])),
-        mi_pol=tuple(float(r[0]) for r in rates), gmi_pol=tuple(float(r[1]) for r in rates),
         phase_slips=int(phase_slips))
 
-def measure_data_aided(signal, bits, modulation: str, samples_per_symbol: int, guard: int, *,
-                       taps: int, phase_window: int, block_length: int):
-    """Medida com o DSP de símbolos conhecidos. `signal` (n_pol, N) já sem dispersão; `bits`
-    (n_pol, n_sym·k). Devolve (medida, símbolos equalizados).
+def measure_data_aided(symbols, signal, bits, modulation: str, samples_per_symbol: int,
+                       guard: int) -> CoherentMeasurement:
+    """Medida dos símbolos do DSP com os símbolos conhecidos (`data_aided_receiver`), já
+    alinhados aos transmitidos e sem as guardas, (n_pol, n − 2·guard). O instante de decisão é
+    refeito no sinal da entrada do DSP, `signal` (n_pol, N), como o receptor o acha.
     """
     b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
     k_bits = BITS_PER_SYMBOL[modulation]
     a = np.array([map_bits(row, modulation) for row in b])
-    y, delay = data_aided_receiver(signal, a, samples_per_symbol, guard, taps=taps,
-                                   phase_window=phase_window, block_length=block_length)
     first, last = guard, a.shape[1] - guard
-    m = symbol_metrics(y, b[:, first * k_bits:last * k_bits], modulation, gain=1.0, phase=0.0,
-                       delay=delay, first_symbol=first, last_symbol=last)
-    return m, y
+    delay, _ = timing_and_frequency(signal, a, samples_per_symbol, first, last)
+    return symbol_metrics(symbols, b[:, first * k_bits:last * k_bits], modulation, gain=1.0,
+                          phase=0.0, delay=delay, first_symbol=first, last_symbol=last)
 
 # ------------------------------------------------------------------- receptor cego -------------
 SYNC_BLOCK = 128          # simbolos por bloco da correlacao que casa a saida cega com os dados
@@ -185,10 +176,10 @@ def sample_symbols(signal, samples_per_symbol: int, delay: int, first_symbol: in
     k = np.arange(first_symbol, last_symbol)
     return x[(k * int(samples_per_symbol) + delay) % x.size]
 
-def measure_coherent(signal, bits, modulation: str, samples_per_symbol: int,
-                     guard: int) -> CoherentMeasurement:
-    """Mede um sinal I + iQ (N,) de uma polarização, sem DSP: instante dos símbolos e ganho
-    complexo. Os `guard` símbolos de cada borda ficam fora.
+def normalized_symbols(signal, bits, modulation: str, samples_per_symbol: int, guard: int):
+    """Sem DSP: os símbolos de um sinal I + iQ (N,) de uma polarização, no instante de decisão
+    e divididos pelo ganho complexo, sem os `guard` símbolos de cada borda. Devolve (símbolos,
+    bits desses símbolos, ganho complexo, atraso, primeiro símbolo, último símbolo + 1).
     """
     x = np.asarray(signal, dtype=complex)
     b = np.asarray(bits).astype(np.uint8)
@@ -205,5 +196,14 @@ def measure_coherent(signal, bits, modulation: str, samples_per_symbol: int,
     g = np.sum(r * np.conj(a_m)) / np.sum(np.abs(a_m) ** 2)
     if g == 0:
         raise ValueError("sinal recebido sem correlacao com os simbolos transmitidos (ganho nulo)")
-    return symbol_metrics(r / g, b_m, modulation, gain=abs(g), phase=np.angle(g), delay=delay,
+    return r / g, b_m, g, delay, first, last
+
+def measure_coherent(signal, bits, modulation: str, samples_per_symbol: int,
+                     guard: int) -> CoherentMeasurement:
+    """Mede um sinal I + iQ (N,) de uma polarização, sem DSP: instante dos símbolos e ganho
+    complexo. Os `guard` símbolos de cada borda ficam fora.
+    """
+    y, b_m, g, delay, first, last = normalized_symbols(signal, bits, modulation,
+                                                       samples_per_symbol, guard)
+    return symbol_metrics(y, b_m, modulation, gain=abs(g), phase=np.angle(g), delay=delay,
                           first_symbol=first, last_symbol=last)

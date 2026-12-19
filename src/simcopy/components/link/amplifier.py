@@ -7,7 +7,7 @@ import numpy as np
 from scipy.optimize import brentq
 from ...config.link import AmplifierConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError
 from ...core.units import db_to_lin
 from ...kernels.link.amplifier import amplify, ase_psd, nsp_from_noise_figure
 
@@ -21,7 +21,7 @@ class Amplifier:
     signal_band: tuple[float, float] | None = None
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def input_power(self, x: Waveform) -> float:
+    def input_power(self, x: Signal) -> float:
         """
         Potência de entrada que o controle por potencia vê [W]
         Pode ser a banda ocupada pelos canais, ou a total se `signal_band` for None.
@@ -34,7 +34,7 @@ class Amplifier:
         spectrum = np.abs(np.fft.fft(x.samples, axis=1)) ** 2
         return float(np.sum(spectrum[:, inside]) / x.grid.n_samples ** 2)
 
-    def gain(self, x: Waveform) -> float:
+    def gain(self, x: Signal) -> float:
         """Ganho de potência linear para a entrada x (saturado, se houver saturation_power)."""
         a = self.amplifier
         if a.mode != "fixed_gain":
@@ -48,7 +48,7 @@ class Amplifier:
         return brentq(lambda g: np.log(g) + (g - 1.0) * ratio - np.log(g0), 1.0, g0,
                       xtol=1e-12, rtol=1e-12)
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.OPTICAL, self.id)
         g = self.gain(x)
         if g < 1.0 and self.amplifier.mode == "fixed_gain":

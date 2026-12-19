@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.tx.modulator import ExternalModulator, arm_amplitudes
 from simcopy.config.components import CWLaserConfig, MZMConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 FREQUENCY = 193.7e12
 FS = 80e9
@@ -14,8 +13,8 @@ FS = 80e9
 def electrical(values, channel_id=0, domain=Domain.ELECTRICAL):
     values = np.atleast_1d(np.asarray(values, dtype=float))
     g = SignalGeometry(n_symbols=values.size // 8, bits_per_symbol=1, samples_per_symbol=8, n_pol=1)
-    return Waveform(samples=values.astype(complex)[None, :], grid=TimeGrid(FS, values.size),
-                    domain=domain, geometry=g, channel_id=channel_id)
+    return Signal(samples=values.astype(complex)[None, :], grid=TimeGrid(FS, values.size),
+                  domain=domain, geometry=g, channel_id=channel_id)
 
 
 def context(n):

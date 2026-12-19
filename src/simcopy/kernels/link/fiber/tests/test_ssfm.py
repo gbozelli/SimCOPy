@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from simcopy.core.device import gpu_available
 from simcopy.core.units import beta2_from_dispersion, db_per_m_to_np_per_m, effective_length
 from simcopy.kernels.link.fiber.ssfm import (propagate, FiberKernelParams, linear_operator,
                                              quantized_step, STEP_RATIO)
@@ -441,3 +442,143 @@ def test_without_pmd_correlation_length_changes_nothing(correlation_length, n_po
                                                     correlation_length=correlation_length),
                     max_step=1e3, max_phase_deg=0.5)
     assert np.array_equal(out, base)
+
+
+def noise_field(n_pol, power, seed, n=2**12):
+    rng = np.random.default_rng(seed)
+    return (rng.standard_normal((n_pol, n)) + 1j * rng.standard_normal((n_pol, n))) * \
+        np.sqrt(power / 2)
+
+
+def omega_for(n=2**12, fs=1e12):
+    return 2 * np.pi * np.fft.fftfreq(n, 1 / fs)
+
+
+def relative_error(x, reference):
+    return np.linalg.norm(x - reference) / np.linalg.norm(reference)
+
+
+def run_fiber(a, p, seed, **kw):
+    rng = np.random.default_rng(seed) if p.pmd_coefficient else None
+    return propagate(a, omega_for(), p, rng, **{"max_step": 5e3, "max_phase_deg": 0.5, **kw})
+
+
+@pytest.mark.parametrize("length, power, n_pol", [
+    (80e3, 1e-3, 1),
+    (80e3, 10e-3, 2),
+    (125e3, 30e-3, 2),
+    (400e3, 10e-3, 1),
+])
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_single_precision_error_is_below_the_step_error(length, power, n_pol, seed):
+    a = noise_field(n_pol, power, seed)
+    p = FiberKernelParams(length, B2, GAMMA, ALPHA)
+    double = run_fiber(a, p, seed)
+    single = run_fiber(a, p, seed, precision="single")
+    finer = run_fiber(a, p, seed, max_phase_deg=0.25)
+    assert single.dtype == np.complex64
+    assert double.dtype == np.complex128
+    assert relative_error(single, double) < relative_error(finer, double) / 3
+
+
+@pytest.mark.parametrize("n_pol, pmd", [(1, 0.0), (2, 0.0), (2, D_P)])
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_single_precision_follows_double_in_a_linear_fiber(n_pol, pmd, seed):
+    a = noise_field(n_pol, 30e-3, seed)
+    p = FiberKernelParams(125e3, B2, 0.0, ALPHA, pmd, L_C if pmd else None)
+    assert relative_error(run_fiber(a, p, seed, precision="single"),
+                          run_fiber(a, p, seed)) < 1e-5
+
+
+@pytest.mark.parametrize("tolerance", [1e-5, 1e-4])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_single_precision_with_local_error_stays_below_a_thousandth(tolerance, seed):
+    a = noise_field(2, 10e-3, seed)
+    p = FiberKernelParams(80e3, B2, GAMMA, ALPHA)
+    assert relative_error(run_fiber(a, p, seed, local_error=tolerance, precision="single"),
+                          run_fiber(a, p, seed, local_error=tolerance)) < 1e-3
+
+
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("power", [1e-3, 30e-3])
+def test_single_precision_keeps_the_energy_without_loss(n_pol, power):
+    a = noise_field(n_pol, power, 3)
+    p = FiberKernelParams(80e3, B2, GAMMA, 0.0)
+    out = propagate(a, omega_for(), p, max_step=5e3, max_phase_deg=0.5, precision="single")
+    assert np.sum(np.abs(out) ** 2) == pytest.approx(np.sum(np.abs(a) ** 2), rel=1e-3)
+
+
+@pytest.mark.parametrize("precision", ["double", "single"])
+@pytest.mark.parametrize("positions", [[0.0, 40e3, 80e3], [20e3, 80e3]])
+def test_snapshots_keep_the_precision(precision, positions):
+    p = FiberKernelParams(80e3, B2, GAMMA, ALPHA)
+    out, snaps = propagate(noise_field(2, 1e-3, 4), omega_for(), p, max_step=5e3,
+                           max_phase_deg=0.5, positions=positions, precision=precision)
+    expected = np.complex64 if precision == "single" else np.complex128
+    assert [s.dtype for s in [out, *snaps]] == [expected] * (len(positions) + 1)
+
+
+@pytest.mark.parametrize("precision", ["float32", "half", "", "Double"])
+@pytest.mark.parametrize("local_error", [None, 1e-5])
+def test_unknown_precision_is_refused(precision, local_error):
+    p = FiberKernelParams(10e3, B2, GAMMA, ALPHA)
+    with pytest.raises(ValueError, match="precision"):
+        propagate(noise_field(1, 1e-3, 0), omega_for(), p, max_step=5e3, max_phase_deg=0.5,
+                  local_error=local_error, precision=precision)
+
+
+gpu = pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+
+
+@gpu
+@pytest.mark.parametrize("length, power, n_pol, gamma, pmd", [
+    (80e3, 1e-3, 1, GAMMA, 0.0),
+    (80e3, 10e-3, 2, GAMMA, 0.0),
+    (125e3, 30e-3, 2, 0.0, D_P),
+])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_gpu_in_double_precision_matches_the_cpu(length, power, n_pol, gamma, pmd, seed):
+    a = noise_field(n_pol, power, seed)
+    p = FiberKernelParams(length, B2, gamma, ALPHA, pmd, L_C if pmd else None)
+    on_gpu = run_fiber(a, p, seed, device="gpu")
+    assert isinstance(on_gpu, np.ndarray)
+    assert on_gpu.dtype == np.complex128
+    assert relative_error(on_gpu, run_fiber(a, p, seed)) < 1e-10
+
+
+@gpu
+@pytest.mark.parametrize("length, power, n_pol", [(80e3, 1e-3, 1), (125e3, 30e-3, 2)])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_gpu_in_single_precision_error_is_below_the_step_error(length, power, n_pol, seed):
+    a = noise_field(n_pol, power, seed)
+    p = FiberKernelParams(length, B2, GAMMA, ALPHA)
+    double = run_fiber(a, p, seed)
+    single = run_fiber(a, p, seed, precision="single", device="gpu")
+    finer = run_fiber(a, p, seed, max_phase_deg=0.25)
+    assert single.dtype == np.complex64
+    assert relative_error(single, double) < relative_error(finer, double)
+
+
+@gpu
+@pytest.mark.parametrize("precision", ["double", "single"])
+@pytest.mark.parametrize("local_error", [None, 1e-4])
+def test_gpu_snapshots_come_back_to_the_host(precision, local_error):
+    p = FiberKernelParams(80e3, B2, GAMMA, ALPHA)
+    kw = {"max_step": 5e3, "max_phase_deg": 0.5, "positions": [0.0, 40e3, 80e3],
+          "local_error": local_error, "precision": precision}
+    a = noise_field(2, 1e-3, 5)
+    out, snaps = propagate(a, omega_for(), p, device="gpu", **kw)
+    cpu_out, cpu_snaps = propagate(a, omega_for(), p, **kw)
+    assert all(isinstance(x, np.ndarray) for x in [out, *snaps])
+    tolerance = 1e-10 if precision == "double" else 2e-3
+    for x, y in zip([out, *snaps], [cpu_out, *cpu_snaps]):
+        assert relative_error(x, y) < tolerance
+
+
+@pytest.mark.parametrize("device", ["cuda", "CPU", ""])
+@pytest.mark.parametrize("precision", ["double", "single"])
+def test_unknown_device_is_refused(device, precision):
+    p = FiberKernelParams(10e3, B2, GAMMA, ALPHA)
+    with pytest.raises(ValueError, match="device"):
+        propagate(noise_field(1, 1e-3, 0), omega_for(), p, max_step=5e3, max_phase_deg=0.5,
+                  precision=precision, device=device)

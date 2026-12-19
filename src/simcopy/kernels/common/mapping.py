@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 BITS_PER_SYMBOL = {"BPSK": 1, "QPSK": 2, "16QAM": 4, "64QAM": 6}
+PAM_BITS_PER_SYMBOL = {"OOK": 1, "PAM4": 2}   # IMDD: níveis entre 0 e 1 (pam_drive_levels)
 BINARY_PER_QUADRATURE = ("BPSK", "QPSK")     # cada bit e uma decisao entre dois niveis
 SQUARE_QAM = ("16QAM", "64QAM")              # grade quadrada com Gray por eixo
 ROTATIONAL_SYMMETRY = {"BPSK": 2, "QPSK": 4, "16QAM": 4, "64QAM": 4}   # giros que repetem a constelacao
