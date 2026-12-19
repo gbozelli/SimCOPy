@@ -1,13 +1,13 @@
 """Modulador externo do transmissor IMDD: laser de onda contínua e MZM em push-pull."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
-from ...config.system import CWLaserConfig, MZMConfig
+from ...config.components import CWLaserConfig, MZMConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, Waveform
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.modulator.mzm import mzm_field, push_pull
-from .laser import CWLaser
+from ...core.signal import Domain, Signal
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.tx.modulator import mzm_field, push_pull
+from .laser import TX_LASER_RNG_ROLE, CWLaser
 
 def arm_amplitudes(insertion_loss_db: float, extinction_ratio_db: float) -> tuple[float, float]:
     """Amplitudes (a1, a2) dos braços para a perda de inserção e a razão de extinção [dB]."""
@@ -21,14 +21,15 @@ class ExternalModulator:
     laser: CWLaserConfig
     mzm: MZMConfig
     frequency: float                  # frequência absoluta do canal [Hz]
-    drive_amplitude: float = 0.25     # pico por braço / V_pi
+    drive_amplitude: float            # pico por braço / V_pi
     id: str = "tx.modulator"
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
-        carrier = CWLaser(self.laser, self.frequency, channel_offset=self.channel_offset)(x, ctx)
+        carrier = CWLaser(self.laser, self.frequency, TX_LASER_RNG_ROLE,
+                          channel_offset=self.channel_offset)(x, ctx)
         m = self.mzm
         v = self.drive_amplitude * m.vpi * (2.0 * x.samples[0].real - 1.0)
         if m.s21_bandwidth is not None:
@@ -36,4 +37,5 @@ class ExternalModulator:
                                                    m.s21_order))
         v1, v2 = push_pull(v, m.vbias)
         a1, a2 = arm_amplitudes(m.insertion_loss_db, m.extinction_ratio_db)
-        return carrier.with_samples(mzm_field(carrier.samples, v1, v2, m.vpi, a1, a2))
+        return replace(carrier, samples=mzm_field(carrier.samples, v1, v2, m.vpi, a1, a2),
+                       symbol_rate=x.symbol_rate)
