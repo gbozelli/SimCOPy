@@ -26,6 +26,11 @@ class SimulationConfig:
     precision: Literal["double", "single"] = development("double")
     # onde roda a fibra: "gpu" pede o CuPy ('core/device.py')
     device: Literal["cpu", "gpu"] = development("cpu")
+    # índices dos canais recebidos e medidos; None = todos. Os outros só transmitem
+    measured_channels: tuple[int, ...] | None = advanced(None)
+    # threads para os estágios independentes (transmissores e receptores dos canais);
+    # None = uma por núcleo, 1 = em sequência. O resultado é o mesmo
+    threads: int | None = development(None)
 
     def __post_init__(self):
         if self.precision not in ("double", "single"):
@@ -33,6 +38,15 @@ class SimulationConfig:
                               f"'single'.")
         if self.device not in ("cpu", "gpu"):
             raise ConfigError(f"simulation.device = {self.device!r}; use 'cpu' ou 'gpu'.")
+        if self.measured_channels is not None:
+            channels = tuple(int(i) for i in self.measured_channels)
+            if not channels or len(set(channels)) != len(channels):
+                raise ConfigError(f"simulation.measured_channels = {list(channels)}: use índices "
+                                  f"distintos, ao menos um (ou omita para medir todos).")
+            object.__setattr__(self, "measured_channels", channels)
+        if self.threads is not None and self.threads < 1:
+            raise ConfigError(f"simulation.threads = {self.threads}: use 1 ou mais (ou omita "
+                              f"para uma por núcleo).")
         if self.ssfm_local_error is not None and self.ssfm_local_error <= 0:
             raise ConfigError("simulation: ssfm_local_error tem de ser positivo (ou ausente).")
 

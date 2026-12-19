@@ -259,15 +259,19 @@ Com PMD, o DGD do trecho é aplicado uma vez, no começo, igual nos dois caminho
 
 No ponto de referência do 400ZR (125 km, 2^14 símbolos), o método do erro local é mais lento que o critério da fase na precisão de hoje, e só fica mais rápido com precisão bem maior. Por isso o critério da fase continua sendo o padrão.
 
-##### Meios passos juntos
+##### Metades lineares juntas
 
-O segundo meio passo linear de um passo e o primeiro do passo seguinte são aplicados juntos, numa ida só à frequência. Como os dois são multiplicações na frequência, aplicar um depois do outro é o mesmo que aplicar os dois de uma vez, e a conta é exata. A rotação da PMD, que fica entre os dois, também não depende da frequência e pode ser feita ali. O campo só volta inteiro ao tempo nas posições pedidas e no fim da fibra. Assim cada passo tem uma FFT e uma inversa, em vez de duas de cada, e as duas polarizações vão numa chamada só.
+Cada passo é simétrico: uma metade é linear, no centro passo não linear inteiro e outra metade linear [6]. Entre a segunda metade linear de um passo e a primeira do passo seguinte não há passo não linear, então a volta ao tempo e a ida à frequência entre elas se cancelam, e as duas são aplicadas em seguida, sem sair da frequência. De forma mais didática:
 
-Por isso o passo é escolhido com o campo do meio do passo anterior, corrigido pela atenuação do meio passo que falta, e não com o campo no começo do passo. A diferença está dentro do erro do próprio método.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/7bff9fc1-aa0c-45a9-9847-f9bf6281982c" alt="Diagrama SSFM" width="300">
+  <br>
+  <em>Agrawal, Nonlinear Fiber Optics 6th Edition, 2019</em>
+</p>
 
-O passo também é arredondado para baixo numa escala geométrica, o passo máximo dividido por 2^(k/8), para que passos seguidos se repitam e o operador linear de um passo, que custa mais que uma FFT, seja calculado uma vez só para eles. O passo nunca fica maior que o do critério da fase, então a precisão não piora.
-
-Todos os canais WDM são propagados juntos, numa envoltória só. Por isso a fase não linear de um canal depende também da potência dos outros, e aparecem a automodulação de fase (SPM), a modulação de fase cruzada (XPM) e a mistura de quatro ondas (FWM) entre canais, sem nenhum termo a mais na equação.
+A rotação da PMD, que fica entre as duas, não depende da frequência e também é feita ali [7]. O campo só volta ao tempo nas posições pedidas e no fim da fibra. Assim cada passo tem uma FFT e uma inversa, em vez de duas de cada, e as duas polarizações vão numa chamada só.
+Por isso o passo seguinte é escolhido com o campo no ponto médio do passo anterior, logo depois do passo não linear, com a potência corrigida pela atenuação da metade linear que ainda falta, e não com o campo no começo do passo [8]. Essa é uma escolha daqui: a diferença está dentro do erro do próprio método.
+O passo também é arredondado para baixo numa escala geométrica, o passo máximo dividido por 2^(k/8). Assim passos seguidos se repetem, e o operador linear de um passo, que custa mais que uma FFT, é calculado uma vez só para eles. O passo nunca fica maior que o do critério da fase, então a precisão não piora.
 
 ##### Comprimento efetivo do passo não linear
 
@@ -515,6 +519,8 @@ com w os coeficientes, u as amostras de entrada, y a saída e μ o passo de adap
 
 Cada polarização é normalizada para potência 1, e os coeficientes começam deixando o sinal passar sem mudança. Às vezes as duas saídas convergem para a mesma polarização. Quando isso acontece, a segunda saída é refeita ortogonal à primeira, e o módulo constante roda de novo. O dirigido por raio é opcional: com pouca SNR, os raios são decididos errado, e quem refina os coeficientes é o ajuste por decisão. Os coeficientes finais são aplicados ao bloco inteiro, porque o canal é fixo na janela. O passo de adaptação vale para sinais de potência 1. O passo do VPI não é comparável, porque a normalização de lá não está no documento.
 
+Cada atualização depende da anterior, então o laço não vira uma conta de vetores do numpy. Em Python puro, quase todo o tempo seria do interpretador, com matrizes de 2×14 a cada símbolo. O laço é compilado pelo Numba [26], que o transforma em código de máquina sem mudar o algoritmo. Com 16384 símbolos e duas polarizações, o equalizador caiu de 1,10 s para 0,016 s, e os coeficientes ficaram a 2·10⁻¹⁶ dos do laço em Python. O Numba também libera o interpretador durante o laço, e os receptores dos canais podem rodar em threads ao mesmo tempo ('pipelines/runner.py'). O código compilado fica guardado em '__pycache__', e só a primeira execução paga a compilação, de cerca de 1 s.
+
 ##### Recuperação de portadora
 
 O desvio de frequência sai da quarta potência dos símbolos equalizados, até 1/8 da taxa de símbolos. Depois vem a busca cega de fase [25]. Para cada ângulo de teste φ_b, entre 0 e o ângulo de simetria da constelação, os símbolos são girados, levados ao ponto mais próximo, e as distâncias ao quadrado são somadas numa janela de W símbolos. Em cada símbolo, fica o ângulo de menor soma:
@@ -526,6 +532,8 @@ O desvio de frequência sai da quarta potência dos símbolos equalizados, até 
 com â o ponto da constelação mais próximo. A fase é desdobrada para não pular, mas fica com um erro constante de um múltiplo do ângulo de simetria, que só os dados resolvem.
 
 Os símbolos precisam estar na escala da constelação para que o ponto mais próximo faça sentido. A potência é ajustada para a da constelação, e depois os símbolos são divididos pelo ganho estimado contra as próprias decisões. Esse ajuste só acerta a escala se os símbolos já estiverem perto dela.
+
+Na implementação, o ponto mais próximo é decidido eixo a eixo, nos níveis da constelação (o sinal, no BPSK e no QPSK), sem montar os símbolos girados. A soma na janela é corrida: soma o símbolo que entra e tira o que sai, em vez de uma convolução por ângulo. O laço é compilado pelo Numba, como o do equalizador. A fase escolhida é a mesma da versão anterior, com o numpy, em todos os formatos e janelas testados, e a busca ficou de 5 a 14 vezes mais rápida.
 
 Com duas polarizações, a busca é conjunta, como no VPI. A fase dos lasers é a mesma nas duas, então uma busca em cada polarização dá a diferença constante entre elas, e uma segunda busca usa as duas juntas, com o dobro de amostras por janela. Em 2026-11-15 (16QAM, 12,9 dB de SNR, janela de 81 símbolos), a busca separada saltou de fase 15 vezes numa polarização e nenhuma na outra.
 
@@ -739,3 +747,5 @@ O ruído real não é gaussiano (desbalanço IQ, vazamento de portadora, não li
 [24] B. Szafraniec, B. Nebendahl, T. Marshall, "Polarization demultiplexing in Stokes space", Opt. Express 18(17), 17928–17939 (2010).
 
 [25] T. Pfau, S. Hoffmann, R. Noé, "Hardware-efficient coherent digital receiver concept with feedforward carrier recovery for M-QAM constellations", J. Lightwave Technol. 27(8), 989–999 (2009).
+
+[26] S. K. Lam, A. Pitrou, S. Seibert, "Numba: a LLVM-based Python JIT compiler", Proc. Second Workshop on the LLVM Compiler Infrastructure in HPC (2015).

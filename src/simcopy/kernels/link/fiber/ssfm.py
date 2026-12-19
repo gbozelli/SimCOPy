@@ -67,20 +67,8 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
     field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
 
-    Cada passo é meio passo linear, a parte não linear no meio e outro meio passo linear. O
-    segundo meio passo de um passo é aplicado junto com o primeiro do seguinte, na mesma ida à
-    frequência; a rotação da PMD, que não depende da frequência, fica entre os dois.
-
-    O passo é o maior que gira no máximo max_phase_deg no pico de potência, arredondado para
-    baixo pela escala de STEP_RATIO. O pico é o do campo no meio do passo anterior, corrigido
-    pela atenuação do meio passo que falta.
-
     local_error: com um valor, o passo sai do método do erro local [Sinkin et al., 2003], com essa
     tolerância, e max_phase_deg não é usado (ver `_propagate_local_error`).
-
-    positions: distâncias em ordem crescente, de 0 a p.length
-    O passo é encurtado para cair em cada posição, então a sequencia de passos 
-    (e o sorteio da PMD) nao e a mesma de uma chamada sem `positions`.
 
     precision: "double" (complex128) ou "single" (complex64). O campo devolvido fica nessa
     precisão. O passo sai da potência de pico, que muda um pouco com a precisão; quando ela cai

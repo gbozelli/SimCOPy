@@ -102,3 +102,36 @@ def test_device_is_kept_without_touching_the_gpu(device, precision):
 @pytest.mark.parametrize("sps", [8, 16])
 def test_default_device_is_cpu(sps):
     assert SimulationConfig.from_symbols(59.84e9, sps, 1024).device == "cpu"
+
+@pytest.mark.parametrize("channels, expected", [
+    ([0], (0,)),
+    ([3, 1], (3, 1)),
+    ((2,), (2,)),
+    (range(4), (0, 1, 2, 3)),
+])
+@pytest.mark.parametrize("sps", [8, 16])
+def test_measured_channels_become_a_tuple(channels, expected, sps):
+    sim = SimulationConfig.from_symbols(59.84e9, sps, 1024, measured_channels=channels)
+    assert sim.measured_channels == expected
+
+@pytest.mark.parametrize("channels", [[], (), [1, 1], [0, 2, 0]])
+@pytest.mark.parametrize("sps", [8, 16])
+def test_empty_or_repeated_measured_channels_are_refused(channels, sps):
+    with pytest.raises(ConfigError, match="measured_channels"):
+        SimulationConfig.from_symbols(59.84e9, sps, 1024, measured_channels=channels)
+
+@pytest.mark.parametrize("sps", [8, 16])
+def test_default_measures_every_channel(sps):
+    assert SimulationConfig.from_symbols(59.84e9, sps, 1024).measured_channels is None
+
+@pytest.mark.parametrize("threads", [0, -1, -8])
+@pytest.mark.parametrize("device", ["cpu", "gpu"])
+def test_threads_below_one_are_refused(threads, device):
+    with pytest.raises(ConfigError, match="threads"):
+        SimulationConfig.from_symbols(59.84e9, 16, 1024, threads=threads, device=device)
+
+@pytest.mark.parametrize("threads", [None, 1, 2, 64])
+@pytest.mark.parametrize("device", ["cpu", "gpu"])
+def test_threads_are_kept(threads, device):
+    assert SimulationConfig.from_symbols(59.84e9, 16, 1024, threads=threads,
+                                         device=device).threads == threads

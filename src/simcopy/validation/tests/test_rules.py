@@ -336,3 +336,18 @@ def test_violation_str(severity, suggestion):
     assert text.startswith(f"{severity.value}  [SomeRule]")
     assert "mensagem" in text
     assert ("Sugestao" in text) == (suggestion is not None)
+
+@pytest.mark.parametrize("n_channels, measured, n_errors", [
+    (1, None, 0),
+    (1, (0,), 0),
+    (1, (1,), 1),
+    (3, (2, 0), 0),
+    (3, (0, 3), 1),
+    (3, (5, 7), 1),
+])
+@pytest.mark.parametrize("rate", [32e9, 64e9])
+def test_measured_channels_exist(n_channels, measured, n_errors, rate):
+    s = _sys(*(_coh(i, rate=rate) for i in range(n_channels)), spacing=200e9)
+    out = _run(rules.measured_channels_exist, s, _sim(rate, measured_channels=measured))
+    assert [(v.validator, v.severity) for v in out] == \
+        [("MeasuredChannelsExist", Severity.ERROR)] * n_errors
