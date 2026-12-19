@@ -1,6 +1,6 @@
 # Coerente digital, DP-64QAM, um canal, sem fibra. O oscilador local e outro laser, a 200 MHz.
 # Rodar:  simcopy run examples/coerente_dp64qam.yaml -o resultados/dp64qam
-# Unidades do SI. Guia: memory/docs/sistema_coerente.md, secao 12.
+# Unidades do SI.
 #
 # O 64QAM pede SNR acima de ~22 dB para BER de 1e-3, entao o transmissor aqui e mais limpo que o
 # do cenario do VPI (cujo piso e de ~19 dB): lasers de 100 kHz, extincao de 40 dB, sem desbalanco

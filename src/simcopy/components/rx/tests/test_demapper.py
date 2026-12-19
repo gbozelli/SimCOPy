@@ -3,7 +3,7 @@ import pytest
 
 from simcopy.components.rx.demapper import Demapper
 from simcopy.components.tx.mapper import Mapper
-from simcopy.core.signals import Bits, DigitalSignal, SignalError, SignalGeometry
+from simcopy.core.signal import Bits, Signal, SignalError, SignalGeometry
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL
 
 RS = 32e9
@@ -34,7 +34,7 @@ def test_small_noise_keeps_the_decisions(modulation, scale):
     rng = np.random.default_rng(1)
     noisy = s.samples + scale * (rng.standard_normal(s.samples.shape)
                                  + 1j * rng.standard_normal(s.samples.shape))
-    x = DigitalSignal(samples=noisy, symbol_rate=RS, geometry=s.geometry)
+    x = Signal.at_rate(samples=noisy, symbol_rate=RS, geometry=s.geometry)
     assert np.array_equal(Demapper(modulation)(x, None).data, b.data)
 
 
@@ -51,6 +51,6 @@ def test_only_coherent_formats(modulation, n_pol):
 def test_refuses_more_than_one_sample_per_symbol(sps, modulation):
     g = SignalGeometry(n_symbols=16, bits_per_symbol=BITS_PER_SYMBOL[modulation],
                        samples_per_symbol=sps, n_pol=1)
-    x = DigitalSignal(samples=np.zeros((1, 16 * sps), dtype=complex), symbol_rate=RS, geometry=g)
+    x = Signal.at_rate(samples=np.zeros((1, 16 * sps), dtype=complex), symbol_rate=RS, geometry=g)
     with pytest.raises(SignalError, match="um simbolo por amostra"):
         Demapper(modulation)(x, None)

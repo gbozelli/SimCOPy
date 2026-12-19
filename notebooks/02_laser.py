@@ -452,8 +452,7 @@ from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser
 from simcopy.components.tx.mapper import Mapper
 from simcopy.config.components import CWLaserConfig, ElectricalFilterConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, SignalGeometry
+from simcopy.core.signal import Bits, SignalGeometry, TimeGrid
 
 bit_rate, sps, n_bits = 10e9, 100, 256                 # 100 amostras por bit: 1 ps
 bits = np.random.default_rng(3).integers(0, 2, n_bits)

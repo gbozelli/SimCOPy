@@ -31,8 +31,7 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.components.link.wdm import Demultiplexer, Multiplexer
 from simcopy.config.components import OpticalFilterConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
 from simcopy.kernels.link.wdm import apply_optical_filter, bandpass_response, frequency_shift
 
@@ -57,7 +56,7 @@ def qpsk_channel(seed):
     return field
 
 def waveform(field, k):
-    return Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, reference_offset=offsets[k], channel_id=k)
+    return Signal(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, reference_offset=offsets[k], channel_id=k)
 
 channels = [qpsk_channel(seed) for seed in range(4)]
 ctx = SimContext(grid=grid, root_seed=1)

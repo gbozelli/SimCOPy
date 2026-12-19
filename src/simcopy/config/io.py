@@ -9,7 +9,7 @@ from .channel import (CoherentChannel, IMDDChannel, CoherentTransmitter, Coheren
                       DCS_FORMATS, IMDD_FORMATS)
 from .components import (DSPConfig, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
                          PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
-                         ElectricalFilterConfig, OpticalFilterConfig)
+                         ElectricalFilterConfig, OpticalFilterConfig, PolarizationBeamConfig)
 from .link import (LinkConfig, SpanConfig, FiberConfig, BirefringenceConfig, AmplifierConfig,
                    MuxConfig)
 from .system import SystemConfig, ConfigError
@@ -158,8 +158,8 @@ _COHERENT_RX = ("lo_source", "lo_frequency_offset", "optical_bandwidth", "optica
 def _coherent(channel: dict) -> CoherentChannel:
     tx, rx = channel.get("tx") or {}, channel.get("rx") or {}
     where = f"canal {channel.get('index')}"
-    _only(tx, {"laser", "mzm", "iq", *_COHERENT_TX}, f"{where}: tx")
-    _only(rx, {"lo", "dsp", "photodiode", "adc", *_COHERENT_RX}, f"{where}: rx")
+    _only(tx, {"laser", "mzm", "iq", "pbc", *_COHERENT_TX}, f"{where}: tx")
+    _only(rx, {"lo", "dsp", "photodiode", "adc", "pbs", *_COHERENT_RX}, f"{where}: rx")
     pol = {"pol": Pol[channel["pol"]]} if "pol" in channel else {}
     return CoherentChannel(
         index=channel["index"], symbol_rate=channel["symbol_rate"], seed=channel["seed"],
@@ -169,11 +169,13 @@ def _coherent(channel: dict) -> CoherentChannel:
         tx=CoherentTransmitter(laser=_laser(tx.get("laser")),
                                mzm=_iq_mzm(tx.get("mzm"), f"{where}: tx.mzm"),
                                iq=IQImpairments(**(tx.get("iq") or {})),
+                               pbc=PolarizationBeamConfig(**(tx.get("pbc") or {})),
                                **_pick(tx, _COHERENT_TX)),
 
         rx=CoherentReceiver(lo=_laser(rx.get("lo")),
                             dsp=_dsp(rx["dsp"], f"{where}: rx.dsp") if "dsp" in rx else None,
                             photodiode=_pd(rx.get("photodiode")), adc=_adc(rx.get("adc")),
+                            pbs=PolarizationBeamConfig(**(rx.get("pbs") or {})),
                             **_pick(rx, _COHERENT_RX)))
 
 def _imdd(channel: dict) -> IMDDChannel:
@@ -269,5 +271,6 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         samples_per_symbol=sim["samples_per_symbol"], n_symbols=sim["n_symbols"],
         **_pick(sim, ("root_seed", "force_power_of_two", "ssfm_max_step",
                       "ssfm_max_phase_change_deg", "ssfm_local_error", "broadening_margin",
-                      "shot_noise", "thermal_noise", "mutual_information")))
+                      "shot_noise", "thermal_noise", "mutual_information", "precision",
+                      "device", "measured_channels", "threads")))
     return system, simulation

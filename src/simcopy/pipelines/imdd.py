@@ -19,7 +19,7 @@ from .link import Chain, Pipeline, build_mux_and_link, channel_frequency, in_ser
 
 def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfig) -> Chain:
     """Bits -> niveis -> sinal eletrico -> campo optico, em banda base do canal, com o desvio do canal em
-    Waveform.reference_offset (quem desloca o canal para a grade e o mux)."""
+    Signal.reference_offset (quem desloca o canal para a grade e o mux)."""
     p = f"ch{channel.index}.tx"
     freq = channel_frequency(system, rc)          # h*nu do laser
     chain: Chain = [
@@ -45,7 +45,7 @@ def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfi
 
 def build_imdd_rx(channel: IMDDChannel, rc: ResolvedChannel,
                   simulation: SimulationConfig) -> Chain:
-    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos (duvida 6): o ruido
+    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos: o ruido
     entra se o dispositivo e a simulacao o pedem."""
     p = f"ch{channel.index}.rx"
     chain: Chain = []

@@ -30,3 +30,21 @@ def sample_and_quantize(signal, decimation: int, bits: int | None, full_scale_rm
             parts.append(quantize(part, bits, full_scale_rms * rms) if rms > 0 else part)
         out[p] = parts[0] + 1j * parts[1]
     return out
+
+def resample(signal, n_out: int) -> np.ndarray:
+    """Reamostra um sinal (n_pol, N) para `n_out` amostras na mesma janela, pela FFT: o espectro
+    é cortado (ou completado com zeros) na metade da taxa menor. A primeira amostra fica no mesmo
+    instante. Vale para um sinal limitado em banda abaixo da metade da taxa de saída.
+    """
+    x = np.atleast_2d(np.asarray(signal, dtype=complex))
+    n = x.shape[1]
+    spectrum = np.fft.fft(x, axis=1)
+    kept = min(n, int(n_out))
+    positive = (kept + 1) // 2
+    negative = kept - positive
+    out = np.zeros((x.shape[0], int(n_out)), dtype=complex)
+    out[:, :positive] = spectrum[:, :positive]
+    if negative:
+        out[:, -negative:] = spectrum[:, -negative:]
+    return np.fft.ifft(out, axis=1) * (int(n_out) / n)
+

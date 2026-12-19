@@ -1,10 +1,10 @@
 """Modulador externo do transmissor IMDD: laser de onda contínua e MZM em push-pull."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 from ...config.components import CWLaserConfig, MZMConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, Waveform
+from ...core.signal import Domain, Signal
 from ...kernels.common.filters import apply_response, lowpass_response
 from ...kernels.tx.modulator import mzm_field, push_pull
 from .laser import TX_LASER_RNG_ROLE, CWLaser
@@ -26,7 +26,7 @@ class ExternalModulator:
     channel_offset: float = 0.0       # desvio do canal em relação ao centro da banda [Hz]
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         carrier = CWLaser(self.laser, self.frequency, TX_LASER_RNG_ROLE,
                           channel_offset=self.channel_offset)(x, ctx)
@@ -37,4 +37,5 @@ class ExternalModulator:
                                                    m.s21_order))
         v1, v2 = push_pull(v, m.vbias)
         a1, a2 = arm_amplitudes(m.insertion_loss_db, m.extinction_ratio_db)
-        return carrier.with_samples(mzm_field(carrier.samples, v1, v2, m.vpi, a1, a2))
+        return replace(carrier, samples=mzm_field(carrier.samples, v1, v2, m.vpi, a1, a2),
+                       symbol_rate=x.symbol_rate)

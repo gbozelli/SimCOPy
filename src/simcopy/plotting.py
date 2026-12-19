@@ -9,7 +9,7 @@ from matplotlib.colors import LogNorm
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 from . import analysis
-from .core.signals import Bits, DigitalSignal, Domain, Waveform
+from .core.signal import Bits, Domain, Signal
 from .kernels.measurement.coherent import sample_symbols
 from .kernels.common.mapping import constellation
 
@@ -250,7 +250,7 @@ def plot_io(entrada, saida, labels=("entrada", "saída"), title: str = "",
             units=(None, None), time_window: float | None = None,
             freq_span: float | None = None, resolution: float = 0.5e9):
     """Entrada e saída de um componente, no tempo e na frequência, com os painéis escolhidos pelo
-    domínio de cada sinal (Waveform elétrico ou óptico, Bits ou None).
+    domínio de cada sinal (Signal elétrico ou óptico, Bits ou None).
 
     time_window: duração mostrada no tempo [s] (padrão: 32 símbolos, ou a janela se for menor).
     freq_span: faixa mostrada, ±freq_span no óptico e 0..freq_span no elétrico [Hz].
@@ -271,7 +271,7 @@ def plot_io(entrada, saida, labels=("entrada", "saída"), title: str = "",
     fig, axes = plt.subplots(n_time + n_freq, 1, figsize=(9, 2.0 * (n_time + n_freq)))
     axes = list(np.atleast_1d(axes))
     panels = list(axes)
-    ref = next(s for s, *_ in pairs if isinstance(s, Waveform))
+    ref = next(s for s, *_ in pairs if isinstance(s, Signal))
     t_ns = ref.grid.time * 1e9
     if time_window is None:
         time_window = min(ref.grid.duration, 32 * ref.geometry.samples_per_symbol * ref.grid.dt)
@@ -333,8 +333,10 @@ def plot_stage(result, stage_id: str, **kw):
     primeiro canal."""
     st = result.stage(stage_id)
     prev = result.stage(st.inputs[0]) if st.inputs else None
-    if isinstance(st.output, DigitalSignal) or (prev and isinstance(prev.output, DigitalSignal)):
-        raise ValueError(f"{stage_id}: estagio na taxa do DSP (DigitalSignal). Use plot_chain ou "
+    off_grid = [s for s in (st.output, prev.output if prev else None)
+                if isinstance(s, Signal) and s.grid != result.context.grid]
+    if off_grid:
+        raise ValueError(f"{stage_id}: estagio fora da grade da simulacao. Use plot_chain ou "
                          f"plot_constellation.")
     entrada = prev.output if prev is not None else None
     labels = (f"entrada ({prev.id})" if prev else "entrada", f"saída ({st.id})")
@@ -347,19 +349,21 @@ def plot_chain(result, time_window: float | None = 2e-9, channel: int = 0):
     """A cadeia no tempo: um painel por estágio no caminho do canal (bits, sinal elétrico, potência
     óptica, corrente). Os medidores, que não devolvem sinal, ficam de fora."""
     stages = [s for s in result.path(channel)
-              if isinstance(s.output, (Bits, DigitalSignal, Waveform))]
+              if isinstance(s.output, (Bits, Signal))]
+    grid = result.context.grid
     fig, axes = plt.subplots(len(stages), 1, figsize=(9, 1.7 * len(stages)), sharex=True)
     axes = np.atleast_1d(axes)
     has_iq = False
     for k, (a, st) in enumerate(zip(axes, stages)):
         s = st.output
         if isinstance(s, Bits):
-            ref = next(x.output for x in stages if isinstance(x.output, Waveform))
+            ref = next(x.output for x in stages
+                       if isinstance(x.output, Signal) and x.output.grid == grid)
             idx, x = _bits_trace(s)
             a.step(ref.grid.time[idx % ref.grid.n_samples] * 1e9, x, where="post",
                    color=COLORS["bits"])
             a.set(ylabel="bit")
-        elif isinstance(s, DigitalSignal):       # taxa do DSP: pontos, na polarização X
+        elif s.grid != grid:       # fora da grade (símbolos, ADC, DSP): pontos, na polarização X
             t = np.arange(s.samples.shape[1]) / s.sampling_rate * 1e9
             a.plot(t, s.samples[0].real, ".", ms=3, color=COLORS["I"])
             a.plot(t, s.samples[0].imag, ".", ms=3, color=COLORS["Q"])

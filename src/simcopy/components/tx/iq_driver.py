@@ -4,8 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
-from ...core.grid import samples_per_symbol
-from ...core.signals import DigitalSignal, Domain, SignalError, Waveform
+from ...core.signal import Domain, Signal, SignalError, samples_per_symbol
 from ...kernels.tx.pulse_shaping import (raised_cosine_response, root_raised_cosine_response,
                                          shape_pulses)
 
@@ -25,7 +24,7 @@ class NyquistDriver:
     id: str = "tx.driver"
     output_unit: ClassVar[str] = "adimensional"
 
-    def __call__(self, symbols: DigitalSignal, ctx: SimContext) -> Waveform:
+    def __call__(self, symbols: Signal, ctx: SimContext) -> Signal:
         if self.pulse not in PULSES:
             raise SignalError(f"{self.id}: pulso {self.pulse!r}; disponiveis: {sorted(PULSES)}.")
         if symbols.samples_per_symbol != 1:
@@ -40,5 +39,5 @@ class NyquistDriver:
                               f"pede um numero inteiro de simbolos na janela.")
         h = PULSES[self.pulse](grid.freq, self.symbol_rate, self.rolloff)
         x = np.array([shape_pulses(row, g.samples_per_symbol, h) for row in symbols.samples])
-        return Waveform(samples=x, grid=grid, domain=Domain.ELECTRICAL, geometry=g,
-                        channel_id=self.channel_id)
+        return Signal(samples=x, grid=grid, domain=Domain.ELECTRICAL, geometry=g,
+                      symbol_rate=self.symbol_rate, channel_id=self.channel_id)

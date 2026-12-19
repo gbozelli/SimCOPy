@@ -4,8 +4,7 @@ import pytest
 from simcopy.components.link.amplifier import Amplifier
 from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.core.units import db_to_lin
 from simcopy.kernels.link.amplifier import ase_psd, nsp_from_noise_figure
 
@@ -21,14 +20,14 @@ def waveform(power, n_pol=2, seed=0, domain=Domain.OPTICAL, n=N):
     grid = TimeGrid(FS, n)
     geometry = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16,
                               n_pol=n_pol)
-    return Waveform(samples=s, grid=grid, domain=domain, geometry=geometry)
+    return Signal(samples=s, grid=grid, domain=domain, geometry=geometry)
 
 
 def tones(powers, offsets, n=N):
     grid = TimeGrid(FS, n)
     s = sum(np.sqrt(p) * np.exp(-2j * np.pi * f * grid.time) for p, f in zip(powers, offsets))
     geometry = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=1)
-    return Waveform(samples=np.atleast_2d(s), grid=grid, domain=Domain.OPTICAL, geometry=geometry)
+    return Signal(samples=np.atleast_2d(s), grid=grid, domain=Domain.OPTICAL, geometry=geometry)
 
 
 def context(seed=1):
@@ -185,8 +184,8 @@ def test_noise_is_reproducible_per_seed_and_id(seed, gain_db):
 def test_output_keeps_grid_geometry_and_channel(gain_db, channel_id):
     amp = Amplifier(AmplifierConfig(mode="fixed_gain", gain_db=gain_db), FREQUENCY, n_channels=1, id="amplifier")
     x = waveform(1e-3)
-    x = Waveform(samples=x.samples, grid=x.grid, domain=x.domain, geometry=x.geometry,
-                 reference_offset=5e9, channel_id=channel_id)
+    x = Signal(samples=x.samples, grid=x.grid, domain=x.domain, geometry=x.geometry,
+               reference_offset=5e9, channel_id=channel_id)
     y = amp(x, context())
     assert (y.grid, y.geometry, y.reference_offset, y.channel_id, y.domain) == \
         (x.grid, x.geometry, x.reference_offset, x.channel_id, Domain.OPTICAL)
