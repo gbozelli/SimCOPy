@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from simcopy.kernels.rx.adc import quantize, sample_and_quantize
+from simcopy.kernels.rx.adc import quantize, resample, sample_and_quantize
 
 
 @pytest.mark.parametrize("bits", [1, 2, 4, 8])
@@ -73,3 +73,21 @@ def test_zero_component_passes_through(bits):
 def test_one_dimensional_input_becomes_one_row(shape):
     x = np.arange(16, dtype=complex).reshape(shape)
     assert sample_and_quantize(x, 2, None, 4.0).shape == (1, 8)
+
+
+@pytest.mark.parametrize("n, n_out", [(1024, 384), (1024, 2048), (960, 128), (1000, 1000)])
+@pytest.mark.parametrize("tones", [[3], [-5, 11]])
+def test_resample_keeps_a_band_limited_signal(n, n_out, tones):
+    k = np.arange(n)
+    x = sum(np.exp(2j * np.pi * f * k / n) for f in tones)[None, :]
+    m = np.arange(n_out)
+    expected = sum(np.exp(2j * np.pi * f * m / n_out) for f in tones)[None, :]
+    assert resample(x, n_out) == pytest.approx(expected, abs=1e-10)
+
+
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("factor", [2, 3])
+def test_resample_up_and_back_returns_the_signal(n_pol, factor):
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((n_pol, 512)) + 1j * rng.standard_normal((n_pol, 512))
+    assert resample(resample(x, factor * 512), 512) == pytest.approx(x, abs=1e-10)

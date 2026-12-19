@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import TimeGrid
 
 
 @pytest.mark.parametrize("sampling_rate, dt", [

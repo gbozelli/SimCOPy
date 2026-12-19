@@ -8,10 +8,12 @@ version = "0.1.0.dev0"
 description = "Simulador modular de sistemas de comunicacoes opticas (WDM, IMDD e coerente digital)"
 requires-python = ">=3.11"
 license = {text = "MIT"}
-dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0"]
+dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0", "numba>=0.60"]
 
 [project.optional-dependencies]
 figures = ["matplotlib>=3.8"]
+# fibra na GPU (simulation.device = "gpu"), com as bibliotecas do CUDA 12 em pacotes pip
+gpu = ["cupy-cuda12x[ctk]>=13"]
 dev = ["pytest", "ruff", "mypy", "import-linter"]
 
 [project.scripts]
@@ -24,9 +26,18 @@ packages = ["src/simcopy"]
 # Testes ficam junto de cada modulo: src/simcopy/<modulo>/tests/.
 testpaths = ["src"]
 pythonpath = ["src"]
+# os lentos rodam o sistema inteiro; ficam fora da execução padrão. Todos: pytest -m ""
+markers = ["slow: roda o sistema inteiro e leva mais de alguns segundos"]
+addopts = "-m 'not slow'"
 
 [tool.ruff]
 line-length = 92
+src = ["src"]
+
+[tool.ruff.lint.flake8-bugbear]
+# os niveis dos parametros (config/levels.py) devolvem um dataclasses.field
+extend-immutable-calls = ["simcopy.config.levels.basic", "simcopy.config.levels.advanced",
+                          "simcopy.config.levels.development"]
 
 [tool.importlinter]
 root_package = "simcopy"
@@ -39,11 +50,18 @@ layers = ["simcopy.plotting", "simcopy.pipelines", "simcopy.components", "simcop
           "simcopy.validation", "simcopy.config", "simcopy.analysis", "simcopy.core"]
 [[tool.importlinter.contracts]]
 # measurement (BER, EVM, GMI, DSP com os símbolos conhecidos) usa os kernels dos blocos, e nunca o
-# contrário: um bloco não depende da medida.
-name = "Kernels dos blocos não importam de kernels.measurement"
+# contrário: um bloco do sistema não depende da medida. Os medidores ficam em
+# components/measurement, fora da lista.
+name = "Kernels e blocos do sistema não importam de kernels.measurement"
 type = "forbidden"
 source_modules = ["simcopy.kernels.link", "simcopy.kernels.tx", "simcopy.kernels.rx",
-                  "simcopy.kernels.common", "simcopy.components"]
+                  "simcopy.kernels.common", "simcopy.components.base", "simcopy.components.link",
+                  "simcopy.components.tx", "simcopy.components.rx"]
 forbidden_modules = ["simcopy.kernels.measurement"]
-# o teste do receptor cego alinha a saída aos símbolos enviados para contar os erros
-ignore_imports = ["simcopy.kernels.rx.tests.test_dsp -> simcopy.kernels.measurement.coherent"]
+ignore_imports = [
+    # o teste do receptor cego alinha a saída aos símbolos enviados para contar os erros
+    "simcopy.kernels.rx.tests.test_dsp -> simcopy.kernels.measurement.coherent",
+    # o receptor com os símbolos conhecidos lê os símbolos transmitidos, como a medida
+    "simcopy.components.rx.data_aided -> simcopy.kernels.measurement.data_aided",
+    "simcopy.components.rx.tests.test_data_aided -> simcopy.kernels.measurement.data_aided",
+]

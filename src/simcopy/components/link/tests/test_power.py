@@ -3,8 +3,7 @@ import pytest
 
 from simcopy.components.link.power import PowerControl
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 FS = 64e9
 N = 1024
@@ -16,7 +15,7 @@ def waveform(power, n_pol=2, seed=0, domain=Domain.OPTICAL):
     s *= np.sqrt(power / np.sum(np.mean(np.abs(s) ** 2, axis=1)))
     geometry = SignalGeometry(n_symbols=N // 16, bits_per_symbol=1, samples_per_symbol=16,
                               n_pol=n_pol)
-    return Waveform(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry)
+    return Signal(samples=s, grid=TimeGrid(FS, N), domain=domain, geometry=geometry)
 
 
 def context():

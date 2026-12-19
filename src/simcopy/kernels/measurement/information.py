@@ -1,10 +1,22 @@
 """Informação mútua (MI) e informação mútua generalizada (GMI)."""
 from __future__ import annotations
+from dataclasses import dataclass
 import numpy as np
 from scipy.special import logsumexp
+from ..common.mapping import constellation, map_bits
+
+# Símbolos por bloco no cálculo das métricas: limita a matriz (n, M) na memória
+CHUNK = 16384
+
+@dataclass(frozen=True)
+class InformationMeasurement:
+    mi: float                     # informacao mutua [bits por simbolo, por polarizacao]
+    gmi: float                    # informacao mutua generalizada [bits por simbolo, por polarizacao]
+    mi_pol: tuple = ()
+    gmi_pol: tuple = ()
 
 def information_rates(received, sent, points, noise_variance: float | None = None,
-                      chunk: int = 16384) -> tuple[float, float]:
+                      chunk: int = CHUNK) -> tuple[float, float]:
     """(MI, GMI) em bits por símbolo, de símbolos recebidos e transmitidos (n,), para a constelação
     `points` na ordem do valor inteiro dos bits. `noise_variance`: variância do ruído complexo;
     None = medida, mean|y − x|².
@@ -37,3 +49,16 @@ def information_rates(received, sent, points, noise_variance: float | None = Non
             gmi_loss += float(np.sum(np.logaddexp(0.0, -llr)))
     scale = 1.0 / (y.size * np.log(2.0))
     return k - mi_loss * scale, k - gmi_loss * scale
+
+def measure_information(received, bits, modulation: str) -> InformationMeasurement:
+    """MI e GMI de símbolos já normalizados e alinhados (n_pol, n) contra os bits transmitidos
+    (n_pol, n·k), por polarização e na média das polarizações.
+    """
+    y = np.atleast_2d(np.asarray(received, dtype=complex))
+    b = np.atleast_2d(np.asarray(bits)).astype(np.uint8)
+    a = np.array([map_bits(row, modulation) for row in b])
+    points = constellation(modulation)
+    rates = [information_rates(y[p], a[p], points) for p in range(y.shape[0])]
+    return InformationMeasurement(
+        mi=float(np.mean([r[0] for r in rates])), gmi=float(np.mean([r[1] for r in rates])),
+        mi_pol=tuple(float(r[0]) for r in rates), gmi_pol=tuple(float(r[1]) for r in rates))

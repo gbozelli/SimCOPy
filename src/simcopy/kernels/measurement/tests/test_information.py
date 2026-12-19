@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from simcopy.kernels.measurement.information import information_rates
+from simcopy.kernels.measurement.information import information_rates, measure_information
 from simcopy.kernels.common.mapping import BITS_PER_SYMBOL, constellation, map_bits
 
 
@@ -71,3 +71,20 @@ def test_mi_grows_with_snr(name, snr_db):
 def test_constellation_must_be_power_of_two(size):
     with pytest.raises(ValueError):
         information_rates(np.zeros(4), np.zeros(4), np.arange(size))
+
+
+@pytest.mark.parametrize("name", ["BPSK", "QPSK", "16QAM", "64QAM"])
+@pytest.mark.parametrize("snr_db", [[8.0], [8.0, 14.0]])
+def test_measure_information_is_the_rate_of_each_polarization(name, snr_db):
+    rng = np.random.default_rng(3)
+    k = BITS_PER_SYMBOL[name]
+    b = rng.integers(0, 2, (len(snr_db), 2000 * k)).astype(np.uint8)
+    pairs = [_channel(name, s, n=2000, seed=p) for p, s in enumerate(snr_db)]
+    x = np.array([map_bits(row, name) for row in b])
+    y = np.array([x[p] + pairs[p][0] - pairs[p][1] for p in range(len(snr_db))])
+    m = measure_information(y, b, name)
+    rates = [information_rates(y[p], x[p], constellation(name)) for p in range(len(snr_db))]
+    assert m.mi_pol == pytest.approx([r[0] for r in rates], abs=0)
+    assert m.gmi_pol == pytest.approx([r[1] for r in rates], abs=0)
+    assert (m.mi, m.gmi) == pytest.approx((np.mean(m.mi_pol), np.mean(m.gmi_pol)), rel=1e-12)
+    assert m.gmi <= m.mi + 1e-9 <= k + 1e-9

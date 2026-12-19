@@ -38,8 +38,7 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.components.tx.laser import CWLaser
 from simcopy.config.components import CWLaserConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import C_LIGHT
 from simcopy.kernels.tx.modulator import arcsin_predistortion, iq_field, mzm_field, push_pull
 
@@ -64,11 +63,11 @@ def electrical(samples):
     """Sinal elétrico no formato do simcopy"""
     samples = np.atleast_2d(np.asarray(samples, complex))
     geometry = SignalGeometry(n_symbols=bits.size, bits_per_symbol=1, samples_per_symbol=sps, n_pol=1)
-    return Waveform(samples=samples, grid=grid, domain=Domain.ELECTRICAL, geometry=geometry, channel_id=0)
+    return Signal(samples=samples, grid=grid, domain=Domain.ELECTRICAL, geometry=geometry, channel_id=0)
 
 def carrier(linewidth, seed=1):
     """Laser de onda contínua (notebook 02)"""
-    laser = CWLaser(CWLaserConfig(power=power, linewidth=linewidth), f0)
+    laser = CWLaser(CWLaserConfig(power=power, linewidth=linewidth), f0, rng_role="tx_laser_phase")
     return laser(electrical(np.zeros(grid.n_samples)), SimContext(grid=grid, root_seed=seed)).samples[0]
 
 # %% [markdown]
@@ -311,14 +310,14 @@ print("QPSK:", np.round(qpsk, 3))
 # %%
 from simcopy.components.tx.iq_modulator import IQModulator
 from simcopy.components.tx.modulator import ExternalModulator
-from simcopy.config.components import IQMZMConfig, MZMConfig
+from simcopy.config.components import IQImpairments, IQMZMConfig, MZMConfig
 
 ctx = SimContext(grid=grid, root_seed=1)
 laser = CWLaserConfig(power=power, linewidth=500e3)
 
 # OOK
 ideal = MZMConfig(vpi=v_pi, vbias=v_pi / 2, insertion_loss_db=0.0, extinction_ratio_db=np.inf)
-output = ExternalModulator(laser, ideal, f0)(electrical(x), ctx)
+output = ExternalModulator(laser, ideal, f0, drive_amplitude=0.25)(electrical(x), ctx)
 light = carrier(linewidth=500e3)
 print(f"ExternalModulator: diferença = {np.max(np.abs(output.samples[0] - ook(v_pi / 4))) / np.sqrt(power):.1e}")
 
@@ -326,8 +325,8 @@ print(f"ExternalModulator: diferença = {np.max(np.abs(output.samples[0] - ook(v
 rng = np.random.default_rng(5)
 drive = nrz(rng.choice(levels, bits.size)) + 1j * nrz(rng.choice(levels, bits.size))
 ideal = IQMZMConfig(insertion_loss_db=0.0, extinction_ratio_db=np.inf)   # sempre no nulo
-source = CWLaser(laser, f0)(electrical(drive), ctx)
-output = IQModulator(ideal)([source, electrical(drive)], ctx)
+source = CWLaser(laser, f0, rng_role="tx_laser_phase")(electrical(drive), ctx)
+output = IQModulator(ideal, iq=IQImpairments(), drive_depth=1.0, predistortion=True)([source, electrical(drive)], ctx)
 print(f"IQModulator: diferença = {np.max(np.abs(output.samples[0] - light * drive / 2)) / np.sqrt(power):.1e}")
 
 # %% [markdown]

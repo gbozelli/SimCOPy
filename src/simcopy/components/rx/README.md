@@ -1,6 +1,6 @@
 # Components - RX
 
-Blocos do receptor, na ordem do sinal. O IMDD tem só o fotodiodo, e a decisão é feita nos componentes de medição. O coerente possui mais componentes: o oscilador local, híbrida com detecção balanceada, compensação da dispersão, filtro casado, o conversor analógico-digital e o receptor.
+Blocos do receptor, na ordem do sinal. O IMDD tem só o fotodiodo, e a decisão é feita nos componentes de medição. O coerente possui mais componentes: o oscilador local, híbrida com detecção balanceada, compensação da dispersão, filtro casado, o conversor analógico-digital, o receptor (cego ou com os símbolos conhecidos) e o demapeador, que fecha o receptor.
 
 ## photodiode.py
 
@@ -31,7 +31,7 @@ Com uma polarização, só a X do sinal é misturada. Com duas, é o receptor co
 
 ## dsp.py
 
-Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) fica na medida ('kernels/measurement/coherent.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
+Blocos do DSP que rodam na grade da simulação, sem os símbolos transmitidos. A parte que usa os dados (atraso, fase, polarização) é o receptor com os símbolos conhecidos ('data_aided.py'), e nesse modo não há conversor analógico-digital [4, dúvida 40].
 
 ### Compensação de dispersão
 
@@ -51,7 +51,7 @@ Os dois blocos rodam na taxa do DSP, num sinal separado da grade da simulação,
 
 ### Conversor analógico-digital
 
-Pega uma amostra a cada tantas da grade, até chegar às amostras por símbolo do conversor, a partir de um deslocamento escolhido. A grade precisa ter um múltiplo das amostras do conversor. Não há recuperação de relógio, porque o equalizador fracionário absorve a fase de amostragem. A parte real e a imaginária são quantizadas em separado, em níveis uniformes, com o fundo de escala num múltiplo do valor eficaz de cada uma, e o que passa do fundo de escala é ceifado. Sem bits, o conversor só amostra.
+Pega uma amostra a cada tantas da grade, até chegar às amostras por símbolo do conversor, a partir de um deslocamento escolhido. Quando a grade não tem um múltiplo das amostras do conversor (15 amostras por símbolo para um conversor de 2, por exemplo), o sinal é deslocado e reamostrado pela FFT, em vez de decimado ('kernels/README.md', seção adc.py). Com um múltiplo, a decimação continua a mesma. Não há recuperação de relógio, porque o equalizador fracionário absorve a fase de amostragem. A parte real e a imaginária são quantizadas em separado, em níveis uniformes, com o fundo de escala num múltiplo do valor eficaz de cada uma, e o que passa do fundo de escala é ceifado. Sem bits, o conversor só amostra.
 
 ### Receptor cego
 
@@ -61,7 +61,15 @@ A cadeia de DSP do VPI sem os dados transmitidos [4, seção 12.1, 9]:
 - recuperação do desvio de frequência e da fase pela busca cega de fase,
 - iterações dirigidas por decisão.
 
-O detalhe de cada passo está em 'kernels/README.md', seção dsp [8]. A saída tem um símbolo por amostra, mas ainda não é casada com os dados: a troca de polarizações, o atraso e a ambiguidade de rotação de 90° são resolvidos na medida, como faz o VPI. O desvio de frequência estimado pode ser pedido ao bloco, mas a estimativa refaz a cadeia inteira.
+O detalhe de cada passo está em 'kernels/README.md', seção dsp [8]. A saída tem um símbolo por amostra, mas ainda não é casada com os dados: a troca de polarizações, o atraso e a ambiguidade de rotação de 90° são resolvidos na medida ('measurement/aligner.py'), como faz o VPI. O desvio de frequência estimado pode ser pedido ao bloco, mas a estimativa refaz a cadeia inteira.
+
+## data_aided.py
+
+O receptor com os símbolos transmitidos conhecidos: instante, desvio de frequência, fase da portadora, polarização e equalizador, com os símbolos que saem do mapeador como referência (detalhes em 'kernels/README.md', seção measurement/data_aided.py [8]). Assim a medida vê a física do enlace, sem a convergência de um algoritmo cego no meio. A saída são os símbolos medidos, sem as guardas das bordas, já alinhados aos transmitidos. É o único bloco do receptor que importa de 'kernels/measurement', com uma exceção no import-linter.
+
+## demapper.py
+
+Símbolos para bits, pela decisão do ponto mais próximo da constelação. Fecha o receptor coerente, depois do receptor com os símbolos conhecidos ou do casamento do receptor cego. O IMDD não tem demapeador, porque o limiar de decisão sai da medida.
 
 ## Referências
 

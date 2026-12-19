@@ -1,6 +1,7 @@
 """Processamento digital do receptor coerente: compensação da dispersão, desvio de frequência e
 receptor cego."""
 from __future__ import annotations
+import numba
 import numpy as np
 
 def dispersion_compensation_response(freq, beta2_length: float, frequency_shift: float = 0.0,
@@ -66,22 +67,40 @@ def _regressors(samples: np.ndarray, taps: int) -> np.ndarray:
     idx = (2 * np.arange(n)[:, None] + (np.arange(taps) - taps // 2)[None, :]) % samples.shape[1]
     return np.concatenate([row[idx] for row in samples], axis=1)
 
-def _adapt(u: np.ndarray, w: np.ndarray, step: float, radii2: np.ndarray, passes: int) -> np.ndarray:
-    """Gradiente estocástico símbolo a símbolo, w <- w + step·y·(R2 − |y|²)·conj(u), com R2 o raio
-    de `radii2` mais próximo de |y|².
-    """
-    single = radii2.size == 1
+@numba.njit(cache=True, nogil=True)
+def _adapt_loop(u, w, step, radii2, passes):
+    n_out, n_in = w.shape
+    y = np.empty(n_out, dtype=np.complex128)
     for _ in range(passes):
         for k in range(u.shape[0]):
-            uk = u[k]
-            y = w @ uk
-            p = y.real ** 2 + y.imag ** 2
-            r = radii2[0] if single else radii2[np.argmin(np.abs(radii2[:, None] - p[None, :]), axis=0)]
-            w += (step * (r - p) * y)[:, None] * np.conj(uk)[None, :]
+            for j in range(n_out):
+                acc = 0j
+                for m in range(n_in):
+                    acc += w[j, m] * u[k, m]
+                y[j] = acc
+            for j in range(n_out):
+                p = y[j].real ** 2 + y[j].imag ** 2
+                r = radii2[0]
+                for q in range(1, radii2.size):          # raio mais próximo de |y|²
+                    if abs(radii2[q] - p) < abs(r - p):
+                        r = radii2[q]
+                g = step * (r - p) * y[j]
+                for m in range(n_in):
+                    w[j, m] += g * np.conj(u[k, m])
     return w
 
-def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_passes: int = 4,
-                       rde_passes: int = 0) -> np.ndarray:
+def _adapt(u: np.ndarray, w: np.ndarray, step: float, radii2: np.ndarray, passes: int) -> np.ndarray:
+    """Gradiente estocástico símbolo a símbolo, w <- w + step·y·(R2 − |y|²)·conj(u), com R2 o raio
+    de `radii2` mais próximo de |y|². O laço é compilado pelo Numba ('_adapt_loop'): cada passo
+    depende do anterior, e em Python puro quase todo o tempo seria do interpretador. O Numba
+    libera o interpretador durante o laço, e os canais podem se adaptar em threads paralelas.
+    """
+    return _adapt_loop(np.ascontiguousarray(u, dtype=np.complex128),
+                       np.ascontiguousarray(w, dtype=np.complex128), float(step),
+                       np.ascontiguousarray(radii2, dtype=np.float64), int(passes))
+
+def adaptive_equalizer(samples, points, taps: int, step: float, cma_passes: int,
+                       rde_passes: int) -> np.ndarray:
     """Equalizador adaptativo cego n_pol × n_pol, com `taps` coeficientes a 2 amostras por símbolo:
     módulo constante (`cma_passes`) e dirigido por raio (`rde_passes`). Devolve (n_pol, n)
     símbolos de potência unitária, ainda com a fase da portadora.
@@ -111,25 +130,77 @@ def adaptive_equalizer(samples, points, taps: int = 7, step: float = 1e-3, cma_p
     y = (u @ w.T).T
     return y / np.sqrt(np.mean(np.abs(y) ** 2, axis=1, keepdims=True))
 
-def blind_phase_search(symbols, modulation: str, test_angles: int = 64, window: int = 21) -> np.ndarray:
+@numba.njit(cache=True, nogil=True, inline="always")
+def _axis_distance(v, levels):
+    """Distância ao quadrado de v ao nível mais próximo de um eixo: levels = 0 decide pelo sinal
+    (±1); levels = m decide entre m níveis de −1 a 1."""
+    if levels == 0:
+        d = v - (-1.0 if v < 0 else 1.0)
+        return d * d
+    m1 = levels - 1
+    idx = np.floor((v * m1 + m1) / 2.0 + 0.5)       # round, com empate para cima
+    if (v * m1 + m1) / 2.0 + 0.5 == idx and idx % 2 == 1:
+        idx -= 1                                    # empate: para o par, como np.round
+    idx = min(max(idx, 0.0), float(m1))
+    d = v - (2.0 * idx - m1) / m1
+    return d * d
+
+@numba.njit(cache=True, nogil=True)
+def _phase_search_loop(y, angles, real_levels, imag_levels, window):
+    """Índice do ângulo de menor custo para cada símbolo: o custo é a soma, nas polarizações e
+    numa janela de `window` símbolos centrada, da distância ao ponto mais próximo depois de girar
+    pelo ângulo. imag_levels = -1: a constelação não tem eixo imaginário (BPSK)."""
+    n_pol, n = y.shape
+    before = window // 2                             # a janela de np.convolve(..., "same")
+    after = window - 1 - before
+    best = np.full(n, np.inf)
+    index = np.zeros(n, dtype=np.int64)
+    distance = np.empty(n)
+    for b in range(angles.size):
+        c, s = np.cos(angles[b]), np.sin(angles[b])
+        for k in range(n):
+            total = 0.0
+            for p in range(n_pol):
+                re = y[p, k].real * c + y[p, k].imag * s
+                im = y[p, k].imag * c - y[p, k].real * s
+                total += _axis_distance(re, real_levels)
+                total += im * im if imag_levels < 0 else _axis_distance(im, imag_levels)
+            distance[k] = total
+        running = 0.0
+        for k in range(min(after + 1, n)):
+            running += distance[k]
+        for k in range(n):
+            if running < best[k]:
+                best[k], index[k] = running, b
+            if k + after + 1 < n:
+                running += distance[k + after + 1]
+            if k - before >= 0:
+                running -= distance[k - before]
+    return index
+
+def blind_phase_search(symbols, modulation: str, test_angles: int, window: int) -> np.ndarray:
     """Fase da portadora φ pela busca cega de fase, com `test_angles` ângulos em [0, 2π/S) e janela
     de `window` símbolos. Com (n_pol, n), uma fase só para todas as linhas. Fica a ambiguidade de
-    um múltiplo de 2π/S.
+    um múltiplo de 2π/S. O laço é compilado pelo Numba ('_phase_search_loop'), e a soma na janela
+    é corrida, em vez de uma convolução por ângulo.
     """
-    from ..common.mapping import ROTATIONAL_SYMMETRY, nearest_points
-    y = np.atleast_2d(np.asarray(symbols, dtype=complex))
+    from ..common.mapping import BITS_PER_SYMBOL, ROTATIONAL_SYMMETRY, SQUARE_QAM
+    y = np.ascontiguousarray(np.atleast_2d(np.asarray(symbols, dtype=complex)))
     sector = 2.0 * np.pi / ROTATIONAL_SYMMETRY[modulation]
     angles = np.arange(test_angles) * sector / test_angles
-    kernel = np.ones(min(int(window), y.shape[1]))
-    cost = np.empty((test_angles, y.shape[1]))
-    for b, angle in enumerate(angles):
-        r = y * np.exp(-1j * angle)
-        distance = np.sum(np.abs(r - nearest_points(r, modulation)) ** 2, axis=0)
-        cost[b] = np.convolve(distance, kernel, mode="same")
-    phase = angles[np.argmin(cost, axis=0)]
-    return np.unwrap(phase, period=sector)
+    if modulation in SQUARE_QAM:
+        real_levels = imag_levels = 2 ** (BITS_PER_SYMBOL[modulation] // 2)
+    else:
+        real_levels, imag_levels = 0, (-1 if modulation == "BPSK" else 0)
+    index = _phase_search_loop(y, angles, real_levels, imag_levels,
+                               min(int(window), y.shape[1]))
+    return np.unwrap(angles[index], period=sector)
 
-def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
+# Passadas do ganho contra as próprias decisões
+DECISION_SCALE_ITERATIONS = 2
+
+def decision_scale(symbols, modulation: str,
+                   iterations: int = DECISION_SCALE_ITERATIONS) -> np.ndarray:
     """Leva símbolos (n,) para a escala da constelação, pelo ganho contra as próprias decisões."""
     from ..common.mapping import nearest_points
     z = np.asarray(symbols, dtype=complex)
@@ -138,7 +209,7 @@ def decision_scale(symbols, modulation: str, iterations: int = 2) -> np.ndarray:
         z = z / abs(np.sum(z * np.conj(d)) / np.sum(np.abs(d) ** 2))
     return z
 
-def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: int = 21):
+def carrier_recovery(symbols, modulation: str, test_angles: int, window: int):
     """Tira o desvio de frequência (quarta potência, até 1/8 da taxa de símbolos) e a fase da
     portadora (busca cega, conjunta nas duas polarizações) de símbolos (n_pol, n). Devolve
     (símbolos, fase tirada (n_pol, n) [rad], desvio [ciclos por símbolo]).
@@ -160,9 +231,9 @@ def carrier_recovery(symbols, modulation: str, test_angles: int = 64, window: in
     out = [decision_scale(row * np.exp(-1j * phi), modulation) for row, phi in zip(rows, phis)]
     return np.array(out), np.array([ramp + phi for phi in phis]), float(offset)
 
-def blind_receiver(samples, modulation: str, *, taps: int = 7, step: float = 1e-3,
-                   cma_passes: int = 4, rde_passes: int = 0, dd_iterations: int = 4,
-                   test_angles: int = 64, window: int = 21, stokes: bool = True):
+def blind_receiver(samples, modulation: str, *, taps: int, step: float, cma_passes: int,
+                   rde_passes: int, dd_iterations: int, test_angles: int, window: int,
+                   stokes: bool):
     """Símbolos (n_pol, n) de um sinal a 2 amostras por símbolo, sem os dados: Stokes, equalizador
     adaptativo, recuperação de portadora e `dd_iterations` ajustes dirigidos por decisão. Devolve
     (símbolos, desvio [ciclos por símbolo]).

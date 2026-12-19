@@ -1,5 +1,6 @@
 """DSP com os símbolos transmitidos conhecidos: instante, frequência, fase, polarização e
-equalizador. Faz parte da medida, e não é um bloco, porque usa os próprios símbolos como referência.
+equalizador. Fica na medida porque usa os próprios símbolos como referência; o bloco que a usa é
+o 'components/rx/data_aided.py', com uma exceção no import-linter.
 """
 from __future__ import annotations
 import numpy as np
@@ -80,8 +81,8 @@ def least_squares_equalizer(samples, sent, taps: int):
     weights = np.linalg.solve(gram, regressors.conj().T @ a.T)                  # (n_pol*taps, n_pol)
     return (regressors @ weights).T
 
-def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *, taps: int = 7,
-                        phase_window: int = 21, block_length: int = 64):
+def data_aided_receiver(signal, symbols, samples_per_symbol: int, guard: int, *, taps: int,
+                        phase_window: int, block_length: int):
     """Símbolos equalizados (n_pol, n_medidos) e atraso [amostras], com os símbolos conhecidos. Os
     `guard` símbolos de cada borda ficam fora.
     """

@@ -29,7 +29,7 @@ def test_thermal_density(temperature, load, nf, expected):
 @pytest.mark.parametrize("current", [1e-4, 1e-3])
 @pytest.mark.parametrize("fs", [1e11, 1e12])
 def test_shot_noise_variance(current, fs):
-    noise = receiver_noise(np.full(200_000, current), fs, np.random.default_rng(1))
+    noise = receiver_noise(np.full(200_000, current), fs, np.random.default_rng(1), shot=True)
     assert np.var(noise) == pytest.approx(Q_ELECTRON * current * fs, abs=0, rel=0.02)
 
 @pytest.mark.parametrize("thermal", [1e-11, 2.5e-11])
@@ -41,12 +41,12 @@ def test_thermal_noise_variance(thermal, fs):
 @pytest.mark.parametrize("seed", [0, 1])
 def test_shot_and_thermal_add(seed):
     fs, current, thermal = 1e12, 1e-3, 2e-11
-    noise = receiver_noise(np.full(200_000, current), fs, np.random.default_rng(seed), thermal=thermal)
+    noise = receiver_noise(np.full(200_000, current), fs, np.random.default_rng(seed), thermal=thermal, shot=True)
     assert np.var(noise) == pytest.approx(Q_ELECTRON * current * fs + thermal**2 * fs / 2, rel=0.02)
 
 @pytest.mark.parametrize("current", [-1e-3, 0.0])
 def test_shot_noise_vanishes_without_positive_current(current):
-    noise = receiver_noise(np.full(1000, current), 1e12, np.random.default_rng(3))
+    noise = receiver_noise(np.full(1000, current), 1e12, np.random.default_rng(3), shot=True)
     assert np.all(noise == 0)
 
 @pytest.mark.parametrize("seed", [4, 5])

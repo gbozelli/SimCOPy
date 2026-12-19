@@ -49,7 +49,7 @@ import matplotlib.pyplot as plt
 from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import TimeGrid
 from simcopy.core.units import (beta2_from_dispersion, gamma_from_n2, db_per_m_to_np_per_m,
                                 frequency_to_wavelength)
 from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response
@@ -123,7 +123,7 @@ pulses = {"gaussiana": pulse,
 
 fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
 for name, field in pulses.items():
-    output = propagate(field[None, :], grid.omega, fiber(100e3))[0]
+    output = propagate(field[None, :], grid.omega, fiber(100e3), max_step=5e3, max_phase_deg=0.5)[0]
     line, = ax[0].plot(t * 1e12, np.abs(field)**2)
     ax[0].plot(t[::6] * 1e12, np.abs(output[::6])**2, "o", mfc="none", color=line.get_color())
     f, power = spectrum(field, grid)
@@ -154,7 +154,7 @@ plt.show()
 distances = np.linspace(0, 150e3, 16)                  # [m]
 
 fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
-_, along = propagate(pulse[None, :], grid.omega, fiber(150e3, alpha=alpha), positions=distances)
+_, along = propagate(pulse[None, :], grid.omega, fiber(150e3, alpha=alpha), positions=distances, max_step=5e3, max_phase_deg=0.5)
 for k, color in zip([0, 5, 10], ["blue", "red", "green"]):
     z = distances[k]
     ax[0].plot(t * 1e12, np.abs(pulse)**2 * np.exp(-alpha * z), color=color,
@@ -163,7 +163,7 @@ for k, color in zip([0, 5, 10], ["blue", "red", "green"]):
 
 for loss, color in zip([0.15, 0.20, 0.25], ["blue", "red", "green"]):      # [dB/km]
     _, along = propagate(pulse[None, :], grid.omega,
-                         fiber(150e3, alpha=db_per_m_to_np_per_m(loss * 1e-3)), positions=distances)
+                         fiber(150e3, alpha=db_per_m_to_np_per_m(loss * 1e-3)), positions=distances, max_step=5e3, max_phase_deg=0.5)
     simulated = 10 * np.log10([energy(a) / energy(pulse) for a in along])
     ax[1].plot(distances * 1e-3, -loss * distances * 1e-3, color=color,
                label=f"{loss:.2f} dB/km".replace(".", ","))
@@ -210,7 +210,7 @@ fig, ax = plt.subplots(2, 2, figsize=(10, 7.6))
 # (a) pulso em várias distâncias
 for z, color in zip([0.5, 1, 2], ["blue", "red", "green"]):                # em L_D
     expected = gaussian_after_dispersion(t, T0, z * L_D, beta2)
-    output = propagate(pulse[None, :], grid.omega, fiber(z * L_D, beta2=beta2))[0]
+    output = propagate(pulse[None, :], grid.omega, fiber(z * L_D, beta2=beta2), max_step=5e3, max_phase_deg=0.5)[0]
     ax[0, 0].plot(t * 1e12, np.abs(expected)**2, color=color, label=f"z = {z} $L_D$".replace(".", ","))
     ax[0, 0].plot(t[::10] * 1e12, np.abs(output[::10])**2, "o", mfc="none", color=color)
     print(f"z = {z} L_D: erro = {max_error(expected, output):.1e}")
@@ -223,13 +223,13 @@ points = np.linspace(0, 2, 9) * L_D
 for chirp, color in zip([-2, 0, 2], ["blue", "red", "green"]):
     expected = np.sqrt((1 + chirp * beta2 * z / T0**2)**2 + (beta2 * z / T0**2)**2)
     _, along = propagate(gaussian(t, T0, chirp=chirp)[None, :], grid.omega,
-                         fiber(2 * L_D, beta2=beta2), positions=points)
+                         fiber(2 * L_D, beta2=beta2), positions=points, max_step=5e3, max_phase_deg=0.5)
     ax[0, 1].plot(z / L_D, expected, color=color, label=f"C = {chirp}")
     ax[0, 1].plot(points / L_D, [rms_width(t, a[0]) / T0 for a in along], "o", mfc="none", color=color)
 ax[0, 1].set(xlabel="$z/L_D$", ylabel="$T_1/T_0$", title="(b) largura do pulso")
 
 # (c) espectro e fase em z = L_D
-output = propagate(pulse[None, :], grid.omega, fiber(L_D, beta2=beta2))[0]
+output = propagate(pulse[None, :], grid.omega, fiber(L_D, beta2=beta2), max_step=5e3, max_phase_deg=0.5)[0]
 f, power_in = spectrum(pulse, grid)
 _, power_out = spectrum(output, grid)
 ax[1, 0].plot(f * 1e-9, power_in / power_in.max(), color="blue", label="entrada")
@@ -244,7 +244,7 @@ def two_pulses(z):
 for z, color in zip([0, 1, 3], ["black", "red", "green"]):
     ax[1, 1].plot(t * 1e12, np.abs(two_pulses(z * L_D))**2, color=color, label=f"z = {z} $L_D$")
     if z > 0:
-        output = propagate(two_pulses(0)[None, :], grid.omega, fiber(z * L_D, beta2=beta2))[0]
+        output = propagate(two_pulses(0)[None, :], grid.omega, fiber(z * L_D, beta2=beta2), max_step=5e3, max_phase_deg=0.5)[0]
         ax[1, 1].plot(t[::10] * 1e12, np.abs(output[::10])**2, "o", mfc="none", color=color)
 ax[1, 1].set(xlim=(-200, 200), xlabel="T [ps]", ylabel="|A|² [u.a.]", title="(d) dois pulsos vizinhos")
 
@@ -291,7 +291,7 @@ short_pulse = gaussian(t, 5e-12)
 dp_pulse = np.vstack([short_pulse, short_pulse]) / np.sqrt(2)              # linear a 45 graus
 distances = np.arange(0, 101) * step
 output, along = propagate(dp_pulse, grid.omega, pmd_fiber(100e3), rng=np.random.default_rng(7),
-                          max_step=step, positions=distances)
+                          max_step=step, positions=distances, max_phase_deg=0.5)
 
 # polarização da portadora em cada distância, e de cada frequência na saída
 carrier = np.array([stokes(*np.fft.fft(a, axis=1)[:, 0]) for a in along])
@@ -344,7 +344,7 @@ def measure_dgd(length, n_fibers):
             impulse = np.zeros((2, n), dtype=complex)
             impulse[k, 0] = 1.0
             output = propagate(impulse, omega, pmd_fiber(length),
-                               rng=np.random.default_rng(10_000 + seed), max_step=step)
+                               rng=np.random.default_rng(10_000 + seed), max_step=step, max_phase_deg=0.5)
             jones[:, :, k] = np.fft.fft(output, axis=1).T
         values = np.linalg.eigvals(np.linalg.solve(jones[0], jones[1]))
         dgd.append(abs(np.angle(values[0] / values[1])) / (2 * np.pi * spacing))
@@ -404,7 +404,7 @@ for power, color in zip([0.1, 0.4], ["blue", "red"]):  # [W]
     field = gaussian(t, T0, power)
     phase = gamma * np.abs(field)**2 * effective_length
     expected = field * np.exp(-alpha * length / 2 + 1j * phase)
-    output = propagate(field[None, :], grid.omega, fiber(length, gamma=gamma, alpha=alpha))[0]
+    output = propagate(field[None, :], grid.omega, fiber(length, gamma=gamma, alpha=alpha), max_step=5e3, max_phase_deg=0.5)[0]
     simulated = np.unwrap(np.angle(output[near] / field[near]))
     label = f"{power*1e3:.0f} mW"
     ax[0].plot(t[near] * 1e12, phase[near], color=color, label=label)
@@ -425,7 +425,7 @@ plt.show()
 # mesma potência total, agora dividida em duas polarizações e com o fator 8/9
 field = gaussian(t, T0, 0.1)
 output = propagate(np.vstack([field, field]) / np.sqrt(2), grid.omega,
-                   fiber(length, gamma=gamma, alpha=alpha, manakov=True))
+                   fiber(length, gamma=gamma, alpha=alpha, manakov=True), max_step=5e3, max_phase_deg=0.5)
 peak = np.argmax(np.abs(field))
 ratio = np.angle(output[0][peak] / field[peak]) / (gamma * 0.1 * effective_length)
 print(f"fase com duas polarizações / fase com uma: {ratio:.4f} (8/9 = {8/9:.4f})")
@@ -440,7 +440,7 @@ print(f"fase com duas polarizações / fase com uma: {ratio:.4f} (8/9 = {8/9:.4f
 field = gaussian(t, T0, 0.4)
 distances = np.linspace(0, length, 41)
 output, along = propagate(field[None, :], grid.omega, fiber(length, gamma=gamma, alpha=alpha),
-                          positions=distances)
+                          positions=distances, max_step=5e3, max_phase_deg=0.5)
 
 # espectro de cada pedaço do pulso
 centers = t[::8]
@@ -490,7 +490,7 @@ cases = {"só dispersão": fiber(4 * L_D, beta2=beta2),
          "Kerr e beta2 negativo": fiber(4 * L_D, beta2=beta2, gamma=gamma),
          "Kerr e beta2 positivo": fiber(4 * L_D, beta2=-beta2, gamma=gamma)}
 for (name, parameters), color in zip(cases.items(), ["black", "blue", "red"]):
-    _, along = propagate(field[None, :], grid.omega, parameters, max_step=L_D / 200, positions=distances)
+    _, along = propagate(field[None, :], grid.omega, parameters, max_step=L_D / 200, positions=distances, max_phase_deg=0.5)
     width = [rms_width(t, a[0]) / T0 for a in along]
     ax[0].plot(distances / L_D, width, "o-", mfc="none", color=color, label=name)
     print(f"{name}: o pulso alargou {width[-1]:.1f} vezes")
@@ -499,8 +499,8 @@ for (name, parameters), color in zip(cases.items(), ["black", "blue", "red"]):
 soliton = np.sqrt(soliton_power) / np.cosh(t / T0)
 expected = soliton * np.exp(1j * 5 / 2)                # depois de 5 L_D
 output = propagate(soliton[None, :], grid.omega, fiber(5 * L_D, beta2=beta2, gamma=gamma),
-                   max_step=L_D / 400)[0]
-without_kerr = propagate(soliton[None, :], grid.omega, fiber(5 * L_D, beta2=beta2))[0]
+                   max_step=L_D / 400, max_phase_deg=0.5)[0]
+without_kerr = propagate(soliton[None, :], grid.omega, fiber(5 * L_D, beta2=beta2), max_step=5e3, max_phase_deg=0.5)[0]
 ax[1].plot(t * 1e12, np.abs(expected)**2 * 1e3, color="blue", label="equação")
 ax[1].plot(t[::10] * 1e12, np.abs(output[::10])**2 * 1e3, "o", mfc="none", color="red",
            label="com Kerr, 5 $L_D$")
@@ -549,7 +549,7 @@ L_eff = (1 - np.exp(-alpha * distances)) / alpha
 def tones_along(beta2):
     """Fase não linear dos dois lasers e potência do fraco, em cada distância"""
     _, along = propagate(field[None, :], tone_grid.omega, fiber(100e3, beta2=beta2, gamma=gamma, alpha=alpha),
-                         max_step=200.0, positions=distances)
+                         max_step=200.0, positions=distances, max_phase_deg=0.5)
     phases = []
     for frequency in (f_strong, f_weak):
         ratio = np.array([tone_field(a[0], frequency) / tone_field(field, frequency) for a in along])
@@ -609,7 +609,7 @@ fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
 
 # (a) todas as frequências criadas, com lasers fortes
 field = tone(f1, 20e-3) + tone(f2, 20e-3)
-output = propagate(field[None, :], tone_grid.omega, fiber(20e3, gamma=gamma), max_step=100.0)[0]
+output = propagate(field[None, :], tone_grid.omega, fiber(20e3, gamma=gamma), max_step=100.0, max_phase_deg=0.5)[0]
 f, power = spectrum(output / tone_grid.n_samples, tone_grid)
 ax[0].vlines(f * 1e-9, -100, 10 * np.log10(power * 1e3 + 1e-30), color="blue")
 ax[0].set(xlim=(-260, 260), ylim=(-100, 25), xlabel="f [GHz]", ylabel="potência [dBm]",
@@ -621,7 +621,7 @@ z = np.linspace(100, 50e3, 400)
 points = np.linspace(2e3, 50e3, 13)
 for b2, name, color in [(0.0, "sem dispersão", "blue"), (beta2, "com dispersão", "red")]:
     _, along = propagate(field[None, :], tone_grid.omega, fiber(50e3, beta2=b2, gamma=gamma, alpha=alpha),
-                         max_step=100.0, positions=points)
+                         max_step=100.0, positions=points, max_phase_deg=0.5)
     simulated = np.array([abs(tone_field(a[0], f_new))**2 for a in along])
     ax[1].semilogy(z * 1e-3, fwm_power(z, b2, 1e-3) * 1e3, color=color, label=name)
     ax[1].semilogy(points * 1e-3, simulated * 1e3, "o", mfc="none", color=color)
@@ -660,7 +660,7 @@ distances = np.linspace(0, 40e3, 81)
 fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
 for b2, name, color in [(beta2, "com dispersão (se cruzam)", "red"), (0.0, "sem dispersão (não se cruzam)", "black")]:
     _, along = propagate((red_pulse + blue_pulse)[None, :], grid.omega, fiber(40e3, beta2=b2, gamma=gamma),
-                         max_step=100.0, positions=distances)
+                         max_step=100.0, positions=distances, max_phase_deg=0.5)
     created = np.array([band_energy(a[0], 2 * f1 - f2, 15e9) for a in along])
     created /= np.sum(np.abs(np.fft.fft(red_pulse + blue_pulse))**2)
     ax[1].semilogy(distances * 1e-3, created, color=color, label=name)
@@ -702,7 +702,7 @@ field = np.vstack([gaussian(t, T0, 20e-3)] * 2) / np.sqrt(2)               # 20 
 
 everything = fiber(length, beta2=beta2, gamma=gamma, alpha=alpha, manakov=True,
                    pmd_coefficient=0.1e-12 / np.sqrt(1e3), correlation_length=correlation_length)
-output = propagate(field, grid.omega, everything, rng=np.random.default_rng(3), max_step=step)
+output = propagate(field, grid.omega, everything, rng=np.random.default_rng(3), max_step=step, max_phase_deg=0.5)
 print(f"energia: simulação = {energy(output)/energy(field):.10f}, equação = {np.exp(-alpha*length):.10f}")
 
 without_pmd = fiber(length, beta2=beta2, gamma=gamma, alpha=alpha, manakov=True)

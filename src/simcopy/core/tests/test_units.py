@@ -108,12 +108,22 @@ def test_facet_power(photons, exp, volume):
                          1.2815779723541474e-19)
   assert pe == approx(exp, rel=1e-7, abs=0)
 
-@pytest.mark.parametrize("coefficient", [0.04e-12 / 31.62, 0.1e-12 / 31.62, 1.0])
+@pytest.mark.parametrize("coefficient", [0.04e-12 / np.sqrt(1e3), 0.1e-12 / np.sqrt(1e3), 1.0])
 def test_pmd_mean_to_rms(coefficient):
     assert units.pmd_mean_to_rms(coefficient) == \
         approx(coefficient / np.sqrt(8 / (3 * np.pi)), abs=0, rel=1e-12)
 
-@pytest.mark.parametrize("coefficient", [0.04e-12 / 31.62, 0.1e-12 / 31.62, 1.0])
+@pytest.mark.parametrize("coefficient", [0.04e-12 / np.sqrt(1e3), 0.1e-12 / np.sqrt(1e3), 1.0])
 def test_pmd_rms_to_mean_undoes_mean_to_rms(coefficient):
     assert units.pmd_rms_to_mean(units.pmd_mean_to_rms(coefficient)) == \
         approx(coefficient, abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("coefficient", [0.0, 0.04, 0.1, 1.0])
+def test_pmd_ps_sqrt_km_to_si(coefficient):
+    assert units.pmd_ps_sqrt_km_to_si(coefficient) == \
+        approx(coefficient * 1e-12 / np.sqrt(1000.0), abs=0, rel=1e-12)
+
+@pytest.mark.parametrize("length", [1e3, 80e3])
+def test_pmd_ps_sqrt_km_gives_the_dgd_in_ps(length):
+    dgd = units.pmd_ps_sqrt_km_to_si(0.1) * np.sqrt(length)
+    assert dgd == approx(0.1e-12 * np.sqrt(length / 1e3), abs=0, rel=1e-12)

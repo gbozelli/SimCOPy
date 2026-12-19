@@ -62,7 +62,10 @@ def steady_state(current, p: RateEquationParams):
     s = brentq(balance, 0.0, s_upper, xtol=1e-300, rtol=1e-15, maxiter=2000)
     return carriers(s), s
 
-def integrate(current, dt, p: RateEquationParams, n0, s0, phi0=0.0, max_step=0.1e-12,
+# Subpasso máximo do integrador de Euler [s]: cada intervalo da grade é dividido até caber nele
+MAX_SUBSTEP = 0.1e-12
+
+def integrate(current, dt, p: RateEquationParams, n0, s0, phi0=0.0, max_step=MAX_SUBSTEP,
               rng=None):
     """
     Integra N, S e phi no tempo via Euler explícito.

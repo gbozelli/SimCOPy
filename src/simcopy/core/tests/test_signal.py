@@ -1,18 +1,17 @@
 import numpy as np
 import pytest
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import SignalGeometry, Waveform, Domain, SignalError, DigitalSignal, Bits
+from simcopy.core.signal import Bits, Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from pytest import approx
 
 
 def _dig(n_sym, samples_per_symbol, n_pol, symbol_rate, bits_per_symbol, **kw):
     geo = SignalGeometry(n_sym, bits_per_symbol, samples_per_symbol, n_pol)
-    return DigitalSignal(
+    return Signal.at_rate(
         np.zeros((n_pol, n_sym * samples_per_symbol), complex), symbol_rate, geo, **kw)
 
 def _wf(samples, sampling_rate, n, domain, n_sym, bits_per_sym, sps):
-    return Waveform(samples, TimeGrid(sampling_rate, n), domain,
-                    SignalGeometry(n_sym, bits_per_sym, sps, samples.shape[0]))
+    return Signal(samples, TimeGrid(sampling_rate, n), domain,
+                  SignalGeometry(n_sym, bits_per_sym, sps, samples.shape[0]))
 
 @pytest.mark.parametrize("n_symbols, bits_per_symbol, samples_per_symbol, n_pol, n_bits, n_samples", [
     (1000, 4, 16, 2, 8000, 16000),
@@ -135,13 +134,15 @@ def test_rate_digital_outside_grid(n_sym, samples_per_symbol, n_pol, symbol_rate
     (2, 150, 59.84e9, 4),
     (2, 201, 59.84e9, 4),
     (2, 199, 32e9, 4),
-    (1, 200, 59.84e9, 4),
+    (1, 201, 59.84e9, 4),
     (2, 100, 59.84e9, 6),
 ])
-def test_digital_refuse_wrong_number_of_samples(n_pol, n_samples, symbol_rate, bits_per_symbol):
-    geo = SignalGeometry(100, bits_per_symbol, 2, 2)
-    with pytest.raises(SignalError, match="DigitalSignal"):
-        DigitalSignal(np.zeros((n_pol, n_samples), complex), symbol_rate, geo)
+def test_signal_off_the_simulation_grid_refuses_samples_that_miss_its_grid(
+        n_pol, n_samples, symbol_rate, bits_per_symbol):
+    geo = SignalGeometry(100, bits_per_symbol, 2, n_pol)
+    with pytest.raises(SignalError, match="grade"):
+        Signal(np.zeros((n_pol, n_samples), complex), TimeGrid(2 * symbol_rate, 200),
+               Domain.ELECTRICAL, geo, symbol_rate=symbol_rate)
 
 @pytest.mark.parametrize("n_sym, samples_per_symbol, n_pol, symbol_rate, dtype, exp", [
     (8, 2, 1, 0.0, complex, "symbol_rate"),
@@ -153,7 +154,7 @@ def test_digital_refuse_wrong_number_of_samples(n_pol, n_samples, symbol_rate, b
 def test_digital_refuse_invalid_input(n_sym, samples_per_symbol, n_pol, symbol_rate, dtype, exp):
     geo = SignalGeometry(n_sym, 4, samples_per_symbol, n_pol)
     with pytest.raises(SignalError, match=exp):
-        DigitalSignal(np.zeros((n_pol, n_sym * samples_per_symbol), dtype), symbol_rate, geo)
+        Signal.at_rate(np.zeros((n_pol, n_sym * samples_per_symbol), dtype), symbol_rate, geo)
 
 @pytest.mark.parametrize("n_sym, samples_per_symbol, n_pol, symbol_rate, bits_per_symbol, resolution_bits", [
     (100, 2, 2, 59.84e9, 4, 0),
@@ -188,7 +189,7 @@ def test_digital_without_quantization_and_default(n_sym, samples_per_symbol, n_p
 def test_digital_extract_symbol_samples(n_sym, samples_per_symbol, n_pol, offset):
     n = n_sym * samples_per_symbol
     s = np.arange(n_pol * n, dtype=complex).reshape(n_pol, n)
-    d = DigitalSignal(s, 59.84e9, SignalGeometry(n_sym, 4, samples_per_symbol, n_pol))
+    d = Signal.at_rate(s, 59.84e9, SignalGeometry(n_sym, 4, samples_per_symbol, n_pol))
     expected = [[p * n + offset + k * samples_per_symbol for k in range(n_sym)]
                 for p in range(n_pol)]
     np.testing.assert_array_equal(d.symbol_samples(offset), expected)
@@ -199,10 +200,43 @@ def test_digital_extract_symbol_samples(n_sym, samples_per_symbol, n_pol, offset
     (1, Domain.ELECTRICAL, 0.0, 0),
 ])
 def test_with_samples_keeps_metadata(n_pol, domain, reference_offset, channel_id):
-    w = Waveform(np.ones((n_pol, 128), complex), TimeGrid(1e12, 128), domain,
-                 SignalGeometry(8, 4, 16, n_pol), reference_offset=reference_offset,
-                 channel_id=channel_id)
+    w = Signal(np.ones((n_pol, 128), complex), TimeGrid(1e12, 128), domain,
+               SignalGeometry(8, 4, 16, n_pol), reference_offset=reference_offset,
+               channel_id=channel_id)
     new = w.with_samples(2 * w.samples)
     assert (new.domain, new.reference_offset, new.channel_id) == \
         (domain, reference_offset, channel_id)
     assert np.all(w.samples == 1) and np.all(new.samples == 2)
+
+
+@pytest.mark.parametrize("n_sym, samples_per_symbol, n_pol, symbol_rate", [
+    (100, 2, 2, 59.84e9),
+    (100, 1, 1, 32e9),
+    (50, 4, 2, 10e9),
+])
+@pytest.mark.parametrize("resolution_bits", [None, 6])
+def test_at_rate_builds_its_own_electrical_grid(n_sym, samples_per_symbol, n_pol, symbol_rate,
+                                                resolution_bits):
+    d = _dig(n_sym, samples_per_symbol, n_pol, 4, 4, resolution_bits=resolution_bits)
+    d = Signal.at_rate(d.samples, symbol_rate, d.geometry, resolution_bits=resolution_bits)
+    assert d.grid == TimeGrid(samples_per_symbol * symbol_rate, n_sym * samples_per_symbol)
+    assert (d.domain, d.symbol_rate, d.resolution_bits, d.reference_offset) == \
+        (Domain.ELECTRICAL, symbol_rate, resolution_bits, 0.0)
+
+
+@pytest.mark.parametrize("n_pol, domain", [(1, Domain.OPTICAL), (2, Domain.ELECTRICAL)])
+@pytest.mark.parametrize("n", [128, 256])
+def test_signal_on_a_grid_has_no_symbol_rate_by_default(n_pol, domain, n):
+    w = _wf(np.ones((n_pol, n), complex), 1e12, n, domain, 8, 4, 16)
+    assert w.symbol_rate is None
+    assert w.sampling_rate == w.grid.sampling_rate == 1e12
+
+
+@pytest.mark.parametrize("rate, n, other", [
+    (1e12, 128, TimeGrid(1e12, 128)),
+    (64e9, 256, TimeGrid(64e9, 256)),
+])
+@pytest.mark.parametrize("t0", [0.0, 1e-9])
+def test_grids_compare_by_value(rate, n, other, t0):
+    assert (TimeGrid(rate, n, t0) == other) == (t0 == 0.0)
+

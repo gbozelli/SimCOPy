@@ -24,6 +24,10 @@ def w_to_dbm(x):
 # DGD de Maxwell: o médio é √(8/(3π)) ≈ 0,921 do rms
 PMD_MEAN_TO_RMS = np.sqrt(3.0 * np.pi / 8.0)
 
+def pmd_ps_sqrt_km_to_si(coefficient):
+    """Coeficiente de PMD de ps/√km para s/√m: 1 ps/√km = 1e-12/√1000 s/√m."""
+    return coefficient * 1e-12 / np.sqrt(1e3)
+
 def pmd_mean_to_rms(coefficient):
     """Coeficiente de PMD pelo DGD médio (folhas de dados, BIFROST) -> pelo DGD rms, a
     convenção do simcopy (DGD rms = D·√L)."""
