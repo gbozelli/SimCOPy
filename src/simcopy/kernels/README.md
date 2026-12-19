@@ -468,6 +468,8 @@ Então a corrente em fase mais i vezes a em quadratura é R·A_s·conj(A_LO): o 
 
 No receptor coerente, as quatro correntes saem de `hybrid_photocurrents`: as saídas da híbrida e as potências são calculadas amostra a amostra num laço do Numba [26], sem guardar as quatro saídas ópticas. As correntes diferem das de `hybrid_90` seguida de `photocurrent` só no arredondamento (10⁻¹⁶).
 
+Com esses laços (o modulador IQ, o laser, a híbrida com os fotodiodos e o ruído do receptor), no 400ZR com 4 canais e 2¹⁶ símbolos, na GPU em precisão simples e com `threads = 1`, o modulador cai de 3,21 para 2,06 s e o front-end do receptor de 2,54 para 1,42 s (somados os canais), e a simulação de 21,7 para 19,4 s. Os laços não usam as threads do Numba: liberam o interpretador (`nogil`), e os canais rodam ao mesmo tempo nas threads da simulação ('pipelines/runner.py'). Com as threads padrão, o 400ZR nessas condições caiu de 15,9 s na main para 12,7 s com as três mudanças (FFT da fibra, filtros na GPU e estes laços). O SNR não muda nas quatro casas decimais.
+
 ### adc.py
 
 O conversor analógico-digital amostra o sinal e quantiza cada amostra, separando a parte real e a imaginária. No VPI, ele amostra a 2 amostras por símbolo, com 12 bits, em faixa simétrica [16]. O documento do VPI não diz em que escala a corrente chega ao conversor, então o fundo de escala é dado em múltiplos do valor rms de cada parte, como um controle de ganho ideal (dúvida 65).
