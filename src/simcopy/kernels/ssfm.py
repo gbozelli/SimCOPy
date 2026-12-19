@@ -34,7 +34,7 @@ def _linear_half(Ax, Ay, omega, beta2, alpha_np, dz, dtau=0.0, beta3=0.0):
 def propagate(field, omega, p: FiberKernelParams, rng=None,
               max_step=5e3, max_phase_deg=0.5, min_step=1.0, positions=None):
     """
-    field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
+    field: envoltória A(z, t) (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
 
     positions: distâncias em ordem crescente, de 0 a p.length
