@@ -259,15 +259,19 @@ Com PMD, o DGD do trecho é aplicado uma vez, no começo, igual nos dois caminho
 
 No ponto de referência do 400ZR (125 km, 2^14 símbolos), o método do erro local é mais lento que o critério da fase na precisão de hoje, e só fica mais rápido com precisão bem maior. Por isso o critério da fase continua sendo o padrão.
 
-##### Meios passos juntos
+##### Metades lineares juntas
 
-O segundo meio passo linear de um passo e o primeiro do passo seguinte são aplicados juntos, numa ida só à frequência. Como os dois são multiplicações na frequência, aplicar um depois do outro é o mesmo que aplicar os dois de uma vez, e a conta é exata. A rotação da PMD, que fica entre os dois, também não depende da frequência e pode ser feita ali. O campo só volta inteiro ao tempo nas posições pedidas e no fim da fibra. Assim cada passo tem uma FFT e uma inversa, em vez de duas de cada, e as duas polarizações vão numa chamada só.
+Cada passo é simétrico: uma metade é linear, no centro passo não linear inteiro e outra metade linear [6]. Entre a segunda metade linear de um passo e a primeira do passo seguinte não há passo não linear, então a volta ao tempo e a ida à frequência entre elas se cancelam, e as duas são aplicadas em seguida, sem sair da frequência. De forma mais didática:
 
-Por isso o passo é escolhido com o campo do meio do passo anterior, corrigido pela atenuação do meio passo que falta, e não com o campo no começo do passo. A diferença está dentro do erro do próprio método.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/7bff9fc1-aa0c-45a9-9847-f9bf6281982c" alt="Diagrama SSFM" width="300">
+  <br>
+  <em>Agrawal, Nonlinear Fiber Optics 6th Edition, 2019</em>
+</p>
 
-O passo também é arredondado para baixo numa escala geométrica, o passo máximo dividido por 2^(k/8), para que passos seguidos se repitam e o operador linear de um passo, que custa mais que uma FFT, seja calculado uma vez só para eles. O passo nunca fica maior que o do critério da fase, então a precisão não piora.
-
-Todos os canais WDM são propagados juntos, numa envoltória só. Por isso a fase não linear de um canal depende também da potência dos outros, e aparecem a automodulação de fase (SPM), a modulação de fase cruzada (XPM) e a mistura de quatro ondas (FWM) entre canais, sem nenhum termo a mais na equação.
+A rotação da PMD, que fica entre as duas, não depende da frequência e também é feita ali [7]. O campo só volta ao tempo nas posições pedidas e no fim da fibra. Assim cada passo tem uma FFT e uma inversa, em vez de duas de cada, e as duas polarizações vão numa chamada só.
+Por isso o passo seguinte é escolhido com o campo no ponto médio do passo anterior, logo depois do passo não linear, com a potência corrigida pela atenuação da metade linear que ainda falta, e não com o campo no começo do passo [8]. Essa é uma escolha daqui: a diferença está dentro do erro do próprio método.
+O passo também é arredondado para baixo numa escala geométrica, o passo máximo dividido por 2^(k/8). Assim passos seguidos se repetem, e o operador linear de um passo, que custa mais que uma FFT, é calculado uma vez só para eles. O passo nunca fica maior que o do critério da fase, então a precisão não piora.
 
 ##### Comprimento efetivo do passo não linear
 
