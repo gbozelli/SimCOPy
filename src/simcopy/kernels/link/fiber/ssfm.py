@@ -64,7 +64,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
               local_error: float | None = None, precision: str = "double",
               device: str = "cpu"):
     """
-    field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
+    field: envoltória A(z, t) (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
 
     local_error: com um valor, o passo sai do método do erro local [Sinkin et al., 2003], com essa
