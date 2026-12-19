@@ -4,7 +4,7 @@ import dataclasses
 import os
 import re
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any, Callable
 import numpy as np
@@ -33,8 +33,27 @@ def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved
     DCS: pipelines/coherent.py
     """
     if system.channels[0].kind == "dcs":
-        return build_coherent(system, simulation, resolved)
-    return build_imdd(system, simulation, resolved)
+        pipeline = build_coherent(system, simulation, resolved)
+    else:
+        pipeline = build_imdd(system, simulation, resolved)
+    return prune(pipeline, simulation.measured_channels)
+
+def prune(pipeline, channels):
+    """Só os estágios dos canais em `channels` (ids `chN.`) e os de que eles dependem: os
+    transmissores dos outros canais ficam, se passam pelo mux, e os receptores e medidores saem.
+    None: o pipeline inteiro."""
+    if channels is None:
+        return pipeline
+    inputs = {sid: ins for sid, _, ins in pipeline}
+    prefixes = tuple(f"ch{i}." for i in channels)
+    stack = [sid for sid in inputs if sid.startswith(prefixes)]
+    needed: set[str] = set()
+    while stack:
+        sid = stack.pop()
+        if sid not in needed:
+            needed.add(sid)
+            stack.extend(inputs[sid])
+    return [stage for stage in pipeline if stage[0] in needed]
 
 @dataclass
 class Stage:
@@ -148,6 +167,8 @@ def _collect(system: SystemConfig, stages: list[Stage]):
     by_id = {s.id: s for s in stages}
     metrics, symbols, information = {}, {}, {}
     for c in system.channels:
+        if f"ch{c.index}.measure" not in by_id:       # canal fora de measured_channels
+            continue
         metrics[c.index] = by_id[f"ch{c.index}.measure"].output
         if f"ch{c.index}.information" in by_id:
             information[c.index] = by_id[f"ch{c.index}.information"].output
@@ -167,30 +188,74 @@ def run(system: SystemConfig, simulation: SimulationConfig,
     ctx = SimContext(grid=resolved.grid, root_seed=simulation.root_seed)
     before = ({s.id: s for s in previous.stages}
               if previous is not None and previous.context == ctx else {})
-    outputs: dict[str, Any] = {}
-    recalculated: set[str] = set()
-    stages: list[Stage] = []
-    for sid, block, inputs in pipeline:
-        old = before.get(sid)
-        if old is not None and old.block == block and old.inputs == inputs \
-                and not recalculated.intersection(inputs):
-            out, dt, reused = old.output, 0.0, True
-        else:
-            if not inputs:
-                x = None
-            elif len(inputs) == 1:
-                x = outputs[inputs[0]]
-            else:
-                x = [outputs[i] for i in inputs]
-            t0 = time.perf_counter()
-            out = block(x, ctx)
-            dt, reused = time.perf_counter() - t0, False
-            recalculated.add(sid)
-        outputs[sid] = out
-        stages.append(Stage(sid, block, out, dt, reused, inputs))
+    threads = simulation.threads or os.cpu_count() or 1
+    stages = _execute(pipeline, ctx, before, threads)
     metrics, symbols, information = _collect(system, stages)
     return Result(system, simulation, resolved, ctx, stages, metrics, violations, symbols,
                   information)
+
+def _timed(block, x, ctx):
+    t0 = time.perf_counter()
+    out = block(x, ctx)
+    return out, time.perf_counter() - t0
+
+def _execute(pipeline, ctx: SimContext, before: dict[str, Stage], threads: int) -> list[Stage]:
+    """
+    Roda os estágios. Um estágio sai do resultado anterior (`before`) se o bloco e as entradas são
+    os mesmos e nenhuma entrada foi recalculada. Com `threads` > 1, cada estágio roda numa thread
+    assim que as entradas dele ficam prontas: os transmissores e os receptores dos canais rodam
+    juntos. O resultado não muda, porque cada bloco sorteia pelo seu id (`ctx.rng_for`), e não
+    pela ordem. A lista volta na ordem do pipeline.
+    """
+    outputs: dict[str, Any] = {}
+    recalculated: set[str] = set()
+    done: dict[str, Stage] = {}
+    waiting = {item[0]: item for item in pipeline}
+    running: dict = {}
+
+    def ready(item) -> bool:
+        return all(i in outputs for i in item[2])
+
+    def start(item, pool):
+        sid, block, inputs = item
+        old = before.get(sid)
+        if old is not None and old.block == block and old.inputs == inputs \
+                and not recalculated.intersection(inputs):
+            outputs[sid] = old.output
+            done[sid] = Stage(sid, block, old.output, 0.0, True, inputs)
+            return
+        x = (None if not inputs else outputs[inputs[0]] if len(inputs) == 1
+             else [outputs[i] for i in inputs])
+        if pool is None:
+            finish(item, *_timed(block, x, ctx))
+        else:
+            running[pool.submit(_timed, block, x, ctx)] = item
+
+    def finish(item, out, dt):
+        sid, block, inputs = item
+        outputs[sid] = out
+        recalculated.add(sid)
+        done[sid] = Stage(sid, block, out, dt, False, inputs)
+
+    if threads <= 1:
+        for item in pipeline:
+            start(item, None)
+    else:
+        with ThreadPoolExecutor(max_workers=threads) as pool:
+            while waiting or running:
+                for item in [w for w in waiting.values() if ready(w)]:
+                    del waiting[item[0]]
+                    start(item, pool)
+                if not running:
+                    if waiting and not any(ready(w) for w in waiting.values()):
+                        missing = sorted({i for w in waiting.values() for i in w[2]}
+                                         - set(outputs) - set(waiting))
+                        raise KeyError(f"estágios sem entrada: {missing}")
+                    continue
+                finished, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    finish(running.pop(future), *future.result())
+    return [done[sid] for sid, _, _ in pipeline]
 
 def run_file(path: str, previous: Result | None = None) -> Result:
     """Carrega um cenario em YAML ou JSON e roda."""
@@ -275,7 +340,8 @@ def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, va
     reaproveitados. Com mais, cada ponto roda inteiro no seu processo; None usa um processo por
     núcleo. As métricas são as mesmas nos dois casos, porque o ruído de cada bloco sai da
     semente, não da ordem. Cada processo guarda uma simulação inteira na memória. No Windows, um
-    script que chama a varredura em paralelo precisa do `if __name__ == "__main__":`.
+    script que chama a varredura em paralelo precisa do `if __name__ == "__main__":`. Sem
+    simulation.threads, os núcleos são divididos entre os processos.
     """
     values = np.asarray(values, dtype=float)
     if processes is None:
@@ -298,6 +364,9 @@ def sweep(system: SystemConfig, simulation: SimulationConfig, parameter: str, va
         return Sweep(parameter, values, metrics, powers, results if keep_results else None,
                      information)
     whole = keep_results or on_point is not None
+    if simulation.threads is None:
+        simulation = dataclasses.replace(simulation,
+                                         threads=max(1, (os.cpu_count() or 1) // processes))
     with ProcessPoolExecutor(max_workers=processes) as pool:
         futures = [pool.submit(_point, system, simulation, parameter, float(v), whole)
                    for v in values]

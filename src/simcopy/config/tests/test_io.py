@@ -210,6 +210,9 @@ def test_full_system(path, exp):
     ("thermal_noise", False),
     ("mutual_information", False),
     ("precision", "single"),
+    ("device", "gpu"),
+    ("measured_channels", (0,)),
+    ("threads", 2),
 ])
 def test_full_simulation(path, exp):
     _, simulation = load(DATA / "config_test.yaml")

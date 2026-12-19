@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 import scipy.fft
+from ....core.device import array_module, to_host
 from . import birefringence as bir
 
 MANAKOV_FACTOR = 8.0 / 9.0
@@ -60,33 +61,29 @@ def quantized_step(dz: float, max_step: float) -> float:
 
 def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
               max_phase_deg: float, min_step: float = MIN_STEP, positions=None,
-              local_error: float | None = None, precision: str = "double"):
+              local_error: float | None = None, precision: str = "double",
+              device: str = "cpu"):
     """
     field: envoltória A(z, t) do Agrawal, (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
 
-    Cada passo é meio passo linear, a parte não linear no meio e outro meio passo linear. O
-    segundo meio passo de um passo é aplicado junto com o primeiro do seguinte, na mesma ida à
-    frequência; a rotação da PMD, que não depende da frequência, fica entre os dois.
-
-    O passo é o maior que gira no máximo max_phase_deg no pico de potência, arredondado para
-    baixo pela escala de STEP_RATIO. O pico é o do campo no meio do passo anterior, corrigido
-    pela atenuação do meio passo que falta.
-
     local_error: com um valor, o passo sai do método do erro local [Sinkin et al., 2003], com essa
     tolerância, e max_phase_deg não é usado (ver `_propagate_local_error`).
-
-    positions: distâncias em ordem crescente, de 0 a p.length
-    O passo é encurtado para cair em cada posição, então a sequencia de passos 
-    (e o sorteio da PMD) nao e a mesma de uma chamada sem `positions`.
 
     precision: "double" (complex128) ou "single" (complex64). O campo devolvido fica nessa
     precisão. O passo sai da potência de pico, que muda um pouco com a precisão; quando ela cai
     perto da fronteira entre dois passos, a sequência de passos muda, e com PMD o sorteio também.
     É outra realização da PMD, com a mesma estatística.
+
+    device: "cpu" (numpy) ou "gpu" (CuPy, ver 'core/device.py'). Na GPU, o campo e os operadores
+    ficam na memória da placa durante a fibra, e o resultado volta para o processador. O sorteio
+    da PMD continua no processador, com o mesmo gerador.
     """
     dtype, fft = _precision(precision)
-    field = np.array(field, dtype=dtype, copy=True)
+    xp = array_module(device)
+    if xp is not np:
+        fft, omega = xp.fft, xp.asarray(omega)
+    field = xp.array(field, dtype=dtype, copy=True)
     vec = field.shape[0] == 2
     pending, snapshots = [], []
     if positions is not None:
@@ -101,8 +98,8 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
         if local_error <= 0:
             raise ValueError("local_error: a tolerancia do erro local tem de ser positiva")
         u = _propagate_local_error(field, omega, p, rng, max_step, min_step, local_error,
-                                   pending, snapshots, dtype, fft)
-        return (u, snapshots) if positions is not None else u
+                                   pending, snapshots, dtype, fft, xp)
+        return _done(u, snapshots, positions)
     nl_factor = MANAKOV_FACTOR if p.manakov else 1.0
     max_phase = np.deg2rad(max_phase_deg)
     pmd = vec and rng is not None and p.pmd_coefficient > 0
@@ -118,8 +115,8 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
             dtau = (bir.dgd_for_step(p.pmd_coefficient, dz, p.correlation_length)
                     if vec and p.pmd_coefficient > 0 else 0.0)
             if dtau != 0.0:
-                ph = np.exp(-0.5j * omega * dtau)
-                first = np.vstack([half * ph, half * np.conj(ph)])
+                ph = xp.exp(-0.5j * omega * dtau)
+                first = xp.vstack([half * ph, half * xp.conj(ph)])
             operators[dz] = (half.astype(dtype), first.astype(dtype))
         return operators[dz]
 
@@ -130,7 +127,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
         half, rotation = rest
         spectrum = spectrum * half
         if rotation is not None:
-            spectrum = np.vstack(bir.apply_rotation(spectrum[0], spectrum[1], rotation))
+            spectrum = xp.vstack(bir.apply_rotation(spectrum[0], spectrum[1], rotation))
         return spectrum
 
     u = field
@@ -138,7 +135,7 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
     rest_loss = 1.0                  # atenuação de potência desse meio passo
     z = 0.0
     while z < p.length - 1e-9:
-        pmax = float(np.max(np.sum(np.abs(u)**2, axis=0))) * rest_loss * nl_factor * p.gamma
+        pmax = float(xp.max(xp.sum(xp.abs(u)**2, axis=0))) * rest_loss * nl_factor * p.gamma
         dz = max_step if pmax <= 0 else quantized_step(max_phase / pmax, max_step)
         # O último passo nunca pode ultrapassar o fim da fibra
         dz = min(max(dz, min_step), p.length - z)
@@ -153,11 +150,11 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
         # Sem isso, passos podem errar a fase não linear.
         dz_nl = dz if p.alpha_np == 0 else 2.0 * np.sinh(p.alpha_np * dz / 2) / p.alpha_np
         # dz_nl como float do python, para não levar o campo de volta à precisão dupla
-        u = u * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(u)**2, axis=0) * float(dz_nl))
+        u = u * xp.exp(1j * p.gamma * nl_factor * xp.sum(xp.abs(u)**2, axis=0) * float(dz_nl))
 
         rotation = None
         if pmd and bir.sections_crossed(z, z + dz, p.correlation_length) > 0:
-            rotation = bir.random_su2(rng).astype(dtype)
+            rotation = xp.asarray(bir.random_su2(rng).astype(dtype))
         rest, rest_loss = (half, rotation), np.exp(-p.alpha_np * dz / 2)
         z += dz
         if z >= p.length - 1e-9 or (pending and z >= pending[0] - 1e-9):
@@ -166,10 +163,16 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
         while pending and z >= pending[0] - 1e-9:
             snapshots.append(u.copy())
             pending.pop(0)
-    return (u, snapshots) if positions is not None else u
+    return _done(u, snapshots, positions)
+
+def _done(u, snapshots, positions):
+    """O campo (e as posições pedidas) de volta na memória do processador."""
+    u = to_host(u)
+    return (u, [to_host(s) for s in snapshots]) if positions is not None else u
 
 def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, min_step,
-                           tolerance, pending, snapshots, dtype=np.complex128, fft=np.fft):
+                           tolerance, pending, snapshots, dtype=np.complex128, fft=np.fft,
+                           xp=np):
     """
     SSFM com o passo do método do erro local [Sinkin et al., 2003]. De z, um passo grosso de 2h e
     dois finos de h chegam a z + 2h; δ = ‖u_f − u_g‖/‖u_f‖ é comparado com a tolerância δ_G:
@@ -197,7 +200,7 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
 
     def nonlinear(a, dz):
         dz_nl = dz if p.alpha_np == 0 else 2.0 * np.sinh(p.alpha_np * dz / 2) / p.alpha_np
-        return a * np.exp(1j * p.gamma * nl_factor * np.sum(np.abs(a)**2, axis=0) * float(dz_nl))
+        return a * xp.exp(1j * p.gamma * nl_factor * xp.sum(xp.abs(a)**2, axis=0) * float(dz_nl))
 
     def steps(spectrum, sizes):
         """Passos simétricos seguidos, com os meios passos lineares do meio juntos."""
@@ -209,7 +212,7 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
         return a
 
     spectrum = fft.fft(field, axis=-1)
-    pmax = float(np.max(np.sum(np.abs(field)**2, axis=0))) * nl_factor * p.gamma
+    pmax = float(xp.max(xp.sum(xp.abs(field)**2, axis=0))) * nl_factor * p.gamma
     first = np.deg2rad(LOCAL_ERROR_FIRST_PHASE_DEG) / pmax if pmax > 0 else max_step
     h = quantized_step(first / 2, max_step / 2)
     z = 0.0
@@ -221,18 +224,19 @@ def _propagate_local_error(field, omega, p: FiberKernelParams, rng, max_step, mi
         dtau = (bir.dgd_for_step(p.pmd_coefficient, 2 * hh, p.correlation_length)
                 if vec and p.pmd_coefficient > 0 else 0.0)
         if dtau != 0.0:
-            ph = np.exp(-0.5j * omega * dtau)
-            start = spectrum * np.vstack([ph, np.conj(ph)]).astype(dtype)
+            ph = xp.exp(-0.5j * omega * dtau)
+            start = spectrum * xp.vstack([ph, xp.conj(ph)]).astype(dtype)
         coarse = steps(start, [2 * hh])
         fine = steps(start, [hh, hh])
-        delta = np.linalg.norm(fine - coarse) / max(np.linalg.norm(fine), 1e-300)
+        norm = float(xp.linalg.norm(fine))
+        delta = float(xp.linalg.norm(fine - coarse)) / max(norm, 1e-300)
         if delta > 2 * tolerance and hh > min_step / 2:
             h = hh / 2
             continue
         spectrum = (4 * fine - coarse) / 3
         if pmd and bir.sections_crossed(z, z + 2 * hh, p.correlation_length) > 0:
-            spectrum = np.vstack(bir.apply_rotation(spectrum[0], spectrum[1],
-                                                    bir.random_su2(rng).astype(dtype)))
+            rotation = xp.asarray(bir.random_su2(rng).astype(dtype))
+            spectrum = xp.vstack(bir.apply_rotation(spectrum[0], spectrum[1], rotation))
         z += 2 * hh
         if hh == h:                  # um trecho encurtado pelo fim não muda o passo
             if delta > tolerance:

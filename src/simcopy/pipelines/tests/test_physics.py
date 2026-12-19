@@ -5,6 +5,7 @@ import pytest
 from simcopy.config.channel import QAM16
 from simcopy.config.io import load
 from simcopy.config.link import FiberConfig, LinkConfig, SpanConfig
+from simcopy.core.device import gpu_available
 from simcopy.core.units import dbm_to_w, w_to_dbm
 from simcopy.kernels.common.filters import lowpass_response
 from simcopy.kernels.measurement.coherent import ber_square_qam
@@ -168,3 +169,28 @@ def test_400zr_at_8_samples_per_symbol_matches_16(dbm):
     sixteen = zr_snr(dbm, 8192)
     eight = zr_snr(dbm, 8192, ("simulation.sampling_rate", 8 * rate))
     assert eight == pytest.approx(sixteen, abs=0.25)
+
+
+gpu = pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+
+
+@gpu
+@pytest.mark.parametrize("precision, tolerance_db", [("double", 1e-6), ("single", 0.02)])
+@pytest.mark.parametrize("length", [40e3, 80e3])
+def test_coherent_link_on_the_gpu_matches_the_cpu(precision, tolerance_db, length):
+    system, simulation = scenario("coerente_dp16qam.yaml", 4096,
+                                  ("simulation.precision", precision))
+    fiber = FiberConfig(length=length)
+    linked = dataclasses.replace(system, link=LinkConfig(spans=(SpanConfig(fiber),)))
+    cpu = run(linked, simulation).metrics[0].snr_db
+    _, on_gpu = with_value(linked, simulation, "simulation.device", "gpu")
+    assert run(linked, on_gpu).metrics[0].snr_db == pytest.approx(cpu, abs=tolerance_db)
+
+
+@gpu
+@pytest.mark.slow
+@pytest.mark.parametrize("dbm", [0.0, 10.0])
+def test_400zr_on_the_gpu_matches_the_cpu(dbm):
+    cpu = zr_snr(dbm, 4096, ("simulation.precision", "single"))
+    on_gpu = zr_snr(dbm, 4096, ("simulation.precision", "single"), ("simulation.device", "gpu"))
+    assert on_gpu == pytest.approx(cpu, abs=0.05)
