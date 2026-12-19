@@ -1,15 +1,15 @@
 """Receptor coerente: oscilador local travado, híbrida de 90 graus e detecção balanceada."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar
 import numpy as np
-from ...config.system import PhotodiodeConfig
+from ...config.components import PhotodiodeConfig
 from ...core.context import SimContext
-from ...core.signals import Domain, SignalError, Waveform
-from ...kernels.coherent import hybrid_90
-from ...kernels.filters import apply_response, lowpass_response
-from ...kernels.photodetector import photocurrent, receiver_noise
-from ...kernels.wdm import frequency_shift
+from ...core.signal import Domain, Signal, SignalError
+from ...kernels.rx.hybrid import hybrid_90
+from ...kernels.common.filters import apply_response, lowpass_response
+from ...kernels.rx.photodiode import photocurrent, receiver_noise
+from ...kernels.link.wdm import frequency_shift
 
 @dataclass(frozen=True)
 class LockedLocalOscillator:
@@ -21,7 +21,7 @@ class LockedLocalOscillator:
     id: str = "rx.lo"
     output_unit: ClassVar[str] = "sqrt(W)"
 
-    def __call__(self, tx_laser: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, tx_laser: Signal, ctx: SimContext) -> Signal:
         tx_laser.require(Domain.OPTICAL, self.id)
         if tx_laser.power <= 0.0:
             raise SignalError(f"{self.id}: o laser do transmissor chegou sem potencia.")
@@ -34,14 +34,16 @@ class LockedLocalOscillator:
 class CoherentFrontEnd:
     """[sinal óptico, oscilador local] -> corrente complexa I + i·Q [A], uma linha por
     polarização detectada (`n_pol` = 1 ou 2).
+    Com `n_pol` = 1 e um campo (2, N), como o que sai do mux, só a polarização X é detectada, e a
+    geometria da saída passa a ter uma polarização.
     """
     photodiode: PhotodiodeConfig
     symbol_rate: float
-    id: str = "rx.frontend"
-    n_pol: int = 1
+    id: str                           # chave do sorteio do ruído
+    n_pol: int
     output_unit: ClassVar[str] = "A"
 
-    def __call__(self, xs, ctx: SimContext) -> Waveform:
+    def __call__(self, xs, ctx: SimContext) -> Signal:
         if not isinstance(xs, (list, tuple)) or len(xs) != 2:
             raise SignalError(f"{self.id}: espera duas entradas, o sinal e o oscilador local.")
         signal, lo = xs
@@ -66,5 +68,6 @@ class CoherentFrontEnd:
             in_phase = apply_response(currents[0] - currents[1], h)
             quadrature = apply_response(currents[2] - currents[3], h)
             out.append(in_phase + 1j * quadrature)
-        return Waveform(samples=np.array(out), grid=grid, domain=Domain.ELECTRICAL,
-                        geometry=signal.geometry, channel_id=signal.channel_id)
+        return Signal(samples=np.array(out), grid=grid, domain=Domain.ELECTRICAL,
+                      geometry=replace(signal.geometry, n_pol=self.n_pol),
+                      symbol_rate=self.symbol_rate, channel_id=signal.channel_id)

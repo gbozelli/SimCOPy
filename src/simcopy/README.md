@@ -43,6 +43,14 @@ As figuras prontas são:
 O estilo segue o guia de figuras do TCC [2]: fonte Times, matemática em STIX, ticks para dentro nos quatro lados, grade tracejada, sem título dentro do gráfico (o título vira o rótulo do painel, "(a) ...", com fundo branco), legenda sem moldura acima dos eixos, cores primárias com nome, vírgula decimal e constelações como mapa de densidade sem grade. O tamanho é o dos notebooks, com a fonte 2 pt acima da do relatório, porque as figuras dos notebooks são mais largas que os 6,3 pol do relatório.
 Cada função aplica o estilo só nas figuras que cria. Para as figuras feitas direto nas células dos notebooks, há uma função que aplica o estilo globalmente. Ela não liga o layout automático, porque as células chamam o ajuste de layout por conta própria, e os dois não convivem numa figura com barra de cores. A família da fonte vai pelo nome, e não por "serif", porque o nome genérico só é resolvido na hora de desenhar, que num notebook acontece depois que a função já saiu do contexto do estilo. As figuras são gravadas em PDF com a fonte embutida, e opcionalmente em PNG. Tamanhos por documento (relatório, slides, artigo) e figuras em inglês estão propostos em [3].
 
+## Testes
+
+Cada pasta tem os testes do seu código, em 'tests/'. Os que entram pelo mesmo lugar que o usuário ficam em dois lugares:
+- 'pipelines/tests/': os exemplos de 'examples/' com uma janela curta ('test_examples.py': roda sem erro de validação, os ids dos estágios são os esperados, as métricas são finitas, a mesma semente dá as mesmas métricas e outra semente geral muda o ruído e não os bits), os invariantes ('test_invariants.py') e a física do sistema inteiro ('test_physics.py': orçamento de potência, BER zero sem ruído, fator Q limitado pelo ruído térmico, BER do QPSK e do 16QAM com ruído branco, dispersão compensada e canais do meio piores com espaçamento estreito),
+- 'tests/', na raiz do pacote: a linha de comando, as figuras gravadas por ela e 'analysis.py'.
+
+Os testes que levam mais de alguns segundos têm a marca `slow` e ficam fora da execução padrão (`pytest`). Para rodar todos, `pytest -m ""`; só os lentos, `pytest -m slow`. Os casos com `xfail` estrito são defeitos conhecidos: o teste passa a falhar quando o defeito for corrigido, e aí a marca sai.
+
 ## Referências
 
 [1] G. P. Agrawal, Sistemas de Comunicação por Fibra Óptica (tradução de Fiber-Optic Communication Systems), Eq. 3.4.1 (frequência instantânea). Numeração do exemplar usado no projeto; conferir a edição.

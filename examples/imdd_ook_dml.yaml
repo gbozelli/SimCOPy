@@ -1,6 +1,6 @@
 # IMDD com modulacao direta: laser de equacoes de taxa -> fibra -> fotodetector (notebook 07).
 # Rodar:  simcopy run examples/imdd_ook_dml.yaml -o resultados/dml
-# O mesmo cenario em JSON: examples/imdd_ook_dml.json. Guia: memory/docs/sistema_imdd.md.
+# O mesmo cenario em JSON: examples/imdd_ook_dml.json.
 
 system:
   center_wavelength: 1550.0e-9
