@@ -2,7 +2,7 @@
 # graus + deteccao balanceada (notebook 08; aula: "inicialmente BPSK").
 # Rodar:  simcopy run examples/coerente_bpsk.yaml -o resultados/bpsk
 #         simcopy sweep examples/coerente_bpsk.yaml --param channels[0].launch_power --range 20e-9 100e-9 20e-9
-# Unidades do SI (W, Hz, m, s). Guia: memory/docs/sistema_coerente.md.
+# Unidades do SI (W, Hz, m, s).
 
 system:
   center_wavelength: 1550.0e-9
@@ -19,8 +19,8 @@ system:
       tx:
         laser: {power: 1.0e-3, linewidth: 500.0e3}
         # MZM ideal, como no notebook: sem perda de insercao e extincao infinita. Cada MZM fica
-        # no nulo (V_b = V_pi), e a regra de validacao exige vbias = vpi no coerente (duvida 10, opcao a).
-        mzm: {vpi: 5.0, vbias: 5.0, insertion_loss_db: 0.0, extinction_ratio_db: .inf}
+        # sempre no nulo, e a excursao e tx.drive_depth.
+        mzm: {insertion_loss_db: 0.0, extinction_ratio_db: .inf}
         rolloff: 0.18                   # cosseno levantado (Nyquist)
         # Campo de cada MZM de -0,4 a 0,4 nos simbolos. Entre os simbolos o pulso de Nyquist
         # chega a 2,1x o nivel do simbolo: com 0,4 o pico fica em 0,85 e nada e ceifado.

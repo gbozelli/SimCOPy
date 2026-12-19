@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext
-from ...core.signals import Domain, Waveform
-from ...kernels.dsp import dispersion_compensation_response, estimate_frequency_offset
-from ...kernels.pulse_shaping import root_raised_cosine_response
+from ...core.signal import Domain, Signal
+from ...kernels.rx.dsp import dispersion_compensation_response, estimate_frequency_offset
+from ...kernels.tx.pulse_shaping import root_raised_cosine_response
 
 @dataclass(frozen=True)
 class DispersionCompensator:
@@ -17,7 +17,7 @@ class DispersionCompensator:
     beta3_length: float = 0.0         # soma de beta3*L das fibras [s^3]
     output_unit: ClassVar[str] = "A"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         h = dispersion_compensation_response(x.grid.freq, self.beta2_length, self.frequency_shift,
                                              self.beta3_length)
@@ -30,11 +30,11 @@ class FrequencyOffsetCompensator:
     id: str = "rx.frequency"
     output_unit: ClassVar[str] = "A"
 
-    def offset(self, x: Waveform) -> float:
+    def offset(self, x: Signal) -> float:
         """Desvio estimado [Hz], positivo quando o sinal gira no sentido positivo."""
         return estimate_frequency_offset(x.samples, x.grid.sampling_rate, self.symbol_rate / 16.0)
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         return x.with_samples(x.samples * np.exp(-2j * np.pi * self.offset(x) * x.grid.time))
 
@@ -46,7 +46,7 @@ class MatchedFilter:
     id: str = "rx.filter"
     output_unit: ClassVar[str] = "A"
 
-    def __call__(self, x: Waveform, ctx: SimContext) -> Waveform:
+    def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
         h = root_raised_cosine_response(x.grid.freq, self.symbol_rate, self.rolloff)
         return x.with_samples(np.fft.ifft(np.fft.fft(x.samples, axis=1) * h, axis=1))

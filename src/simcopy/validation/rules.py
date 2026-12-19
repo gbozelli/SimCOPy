@@ -3,19 +3,15 @@ Invariantes checados na construção.
 Todos os validadores rodam e devolvem todas as violações.
 """
 from __future__ import annotations
-import numpy as np
 from ..config.system import SystemConfig
 from ..config.simulation import SimulationConfig
 from ..config.resolve import resolve
 from .base import Violation, Severity, ValidationFailed
 
-def _tx_rolloff(c) -> float:
-    return getattr(c.tx, "rolloff", 0.2)
-
 def nyquist_satisfied(system, simulation, res): # res n é necessario aqui
     v = []
-    edge = max(abs(f0) + c.symbol_rate * (1 + _tx_rolloff(c)) / 2
-               for c, f0 in zip(system.channels, system.channel_offsets()))
+    edge = max(abs(offset) + c.symbol_rate * (1 + c.tx.rolloff) / 2
+               for c, offset in zip(system.channels, system.channel_offsets()))
     need = edge * simulation.broadening_margin
     half = simulation.sampling_rate / 2
     if need > half:
@@ -33,7 +29,7 @@ def integer_samples_per_symbol(system, simulation, res):
         if abs(r - round(r)) > 1e-9:
             v.append(Violation("IntegerSamplesPerSymbol", Severity.ERROR,
                 f"Canal {c.index}: fs/Rs = {r:.6f} nao e inteiro.",
-                f"[D-4] exige fs multiplo inteiro de todos os baud rates. "
+                f"fs tem de ser multiplo inteiro de todas as taxas de simbolos. "
                 f"fs = {c.symbol_rate*round(r)/1e9:.2f} GHz resolveria."))
     return v
 
@@ -41,7 +37,7 @@ def channels_do_not_overlap(system, simulation, res):
     v = []
     offs = sorted(zip(system.channel_offsets(), system.channels), key=lambda x: x[0])
     for (f1, c1), (f2, c2) in zip(offs, offs[1:]):
-        need = (c1.symbol_rate*(1+_tx_rolloff(c1)) + c2.symbol_rate*(1+_tx_rolloff(c2)))/2
+        need = (c1.symbol_rate*(1+c1.tx.rolloff) + c2.symbol_rate*(1+c2.tx.rolloff))/2
         if f2 - f1 < need:
             v.append(Violation("ChannelsDoNotOverlap", Severity.WARNING,
                 f"Canais {c1.index} e {c2.index}: espacamento {(f2-f1)/1e9:.1f} GHz "
@@ -54,7 +50,7 @@ def fft_size_is_efficient(system, simulation, res):
     if n & (n - 1):
         return [Violation("FFTSizeIsEfficient", Severity.WARNING,
             f"N = {n} nao e potencia de 2.",
-            "GreatestPrimeFactorLimit = 2 no VPI; ativar force_power_of_two.")]
+            "A FFT e mais rapida com potencia de 2; ativar force_power_of_two.")]
     return []
 
 def ssfm_step_resolves_nonlinearity(system, simulation, res):
@@ -82,21 +78,22 @@ def window_fits_symbols(system, simulation, res):
                 "Para medir BER ~1e-3 com 10% de erro sao precisos ~3300 simbolos."))
     return v
 
-def dsp_rate_divides_simulation_rate(system, simulation, res):
+def window_holds_whole_symbols(system, simulation, res):
     """
-    A saída do ADC (taxa do DSP) tem que ser obtida da grade por dizimação inteira. 
-    ADC não possui reamostragem fracionária.
+    No coerente, o pulso de Nyquist é periódico na janela: ela precisa ter um número inteiro de
+    símbolos de cada canal.
     """
     v = []
     for c, rc in zip(system.channels, res.channels):
-        dsp = c.rx.adc.samples_per_symbol
-        sim = rc.samples_per_symbol
-        if sim % dsp:
-            v.append(Violation("DSPRateDividesSimulationRate", Severity.ERROR,
-                f"Canal {c.index}: o DSP opera a {dsp} amostras/simbolo e a grade a "
-                f"{sim}; {sim}/{dsp} nao e inteiro.",
-                f"Use um SpS do DSP que divida {sim} (por exemplo "
-                f"{', '.join(str(d) for d in range(1, sim + 1) if sim % d == 0 and d <= 8)})."))
+        if c.kind != "dcs":
+            continue
+        used = rc.n_symbols * rc.samples_per_symbol
+        if used != res.n_samples:
+            v.append(Violation("WindowHoldsWholeSymbols", Severity.ERROR,
+                f"Canal {c.index}: a janela tem {res.n_samples} amostras e os {rc.n_symbols} "
+                f"símbolos ocupam {used}.",
+                "Use um número de amostras na janela múltiplo das amostras por símbolo (por "
+                "exemplo, sem force_power_of_two com taxas que não são potências de 2)."))
     return v
 
 MIN_MEASURED_SYMBOLS = 100
@@ -142,10 +139,10 @@ def channel_seeds_are_distinct(system, simulation, res):
 
 def coherent_needs_carrier_recovery(system, simulation, res):
     """
-    O receptor coerente não tem recuperacao de portadora (memory/docs/sistema_coerente.md,
-    secao 6): a medida so tira uma rotacao constante da constelacao. Com oscilador local livre
-    (ruido de fase proprio) ou com desvio de frequencia, a constelacao gira e a BER medida nao
-    representa o enlace. Aviso, nao erro: o sinal continua valido para ver o batimento.
+    Sem rx.dsp, o receptor coerente não recupera a portadora: a medida só tira uma rotação
+    constante da constelação. Com oscilador local livre (ruído de fase próprio) ou com desvio de
+    frequência, a constelação gira e a BER medida não representa o enlace. Aviso, não erro: o
+    sinal continua válido para ver o batimento.
     """
     v = []
     for c in system.channels:
@@ -163,27 +160,66 @@ def coherent_needs_carrier_recovery(system, simulation, res):
                 "Para o homodino ideal: rx.lo_source = 'tx_laser' e rx.lo_frequency_offset = 0."))
     return v
 
-def coherent_mzm_at_null(system, simulation, res):
+SBS_THRESHOLD = 5e-3          # W
+SBS_LONG_FIBER = 10e3         # m
+
+def single_channel_kind(system, simulation, res):
+    """A montagem cobre só IMDD ou só coerente, não os dois no mesmo sistema."""
+    kinds = sorted({c.kind for c in system.channels})
+    if len(kinds) > 1:
+        return [Violation("SingleChannelKind", Severity.ERROR,
+            f"Canais de tipos diferentes no mesmo sistema ({kinds}).",
+            "Simule os canais IMDD e os coerentes em sistemas separados.")]
+    return []
+
+def measured_channels_exist(system, simulation, res):
+    """Os canais de simulation.measured_channels existem no sistema."""
+    if simulation.measured_channels is None:
+        return []
+    known = {c.index for c in system.channels}
+    missing = sorted(set(simulation.measured_channels) - known)
+    if missing:
+        return [Violation("MeasuredChannelsExist", Severity.ERROR,
+            f"simulation.measured_channels pede os canais {missing}, que nao existem.",
+            f"Use indices entre os dos canais: {sorted(known)}.")]
+    return []
+
+def imdd_wdm_needs_demux_filter(system, simulation, res):
+    """No IMDD com mais de um canal, cada receptor precisa do filtro do demux."""
+    v = []
+    if system.n_channels < 2:
+        return v
+    for c in system.channels:
+        if c.kind == "imdd" and c.rx.optical_filter is None:
+            v.append(Violation("IMDDWDMNeedsDemuxFilter", Severity.ERROR,
+                f"Canal {c.index}: com {system.n_channels} canais o receptor precisa do filtro "
+                f"do demux.",
+                "rx.optical_filter: {bandwidth, filter_type, filter_order}."))
+    return v
+
+def lo_offset_within_estimator(system, simulation, res):
     """
-    No coerente cada MZM do modulador em quadratura trabalha no nulo. 
-    `vbias` continua sendo um parametro com esse significado, e esta regra exige vbias = vpi 
-    (duvida 10, opcao a, respostade 2026-11-16). 
-    O padrao de MZMConfig, vbias = vpi/2, e a quadratura do IMDD.
+    O estimador de desvio de frequência pela quarta potência só alcança |Δf| até Rs/16 em
+    rx.dsp.frequency_offset, e até Rs/8 no receptor cego, que estima a 1 amostra por símbolo.
+    Fora disso ele acha outro desvio, e a constelação gira.
     """
     v = []
     for c in system.channels:
-        if c.kind != "dcs":
+        if c.kind != "dcs" or c.rx.dsp is None:
             continue
-        m = c.tx.mzm
-        if abs(m.vbias - m.vpi) > 1e-9 * abs(m.vpi):
-            v.append(Violation("CoherentMZMAtNull", Severity.ERROR,
-                f"Canal {c.index}: tx.mzm.vbias = {m.vbias:g} V e tx.mzm.vpi = {m.vpi:g} V. No "
-                f"coerente cada MZM trabalha no nulo, em que o campo e bipolar.",
-                f"tx.mzm.vbias = {m.vpi:g} (igual a vpi)."))
+        if c.rx.dsp.frequency_offset:
+            limit, where = c.symbol_rate / 16, "rx.dsp.frequency_offset"
+        elif c.rx.dsp.mode == "blind":
+            limit, where = c.symbol_rate / 8, "o receptor cego"
+        else:
+            continue
+        offset = c.rx.lo_frequency_offset
+        if abs(offset) > limit:
+            v.append(Violation("LOOffsetWithinEstimator", Severity.WARNING,
+                f"Canal {c.index}: desvio do oscilador local de {offset/1e9:g} GHz, e "
+                f"{where} só estima até {limit/1e9:g} GHz.",
+                f"|rx.lo_frequency_offset| <= {limit:.4g} Hz."))
     return v
-
-SBS_THRESHOLD = 5e-3          # W
-SBS_LONG_FIBER = 10e3         # m
 
 def imdd_power_below_brillouin(system, simulation, res):
     """
@@ -219,8 +255,10 @@ def imdd_power_below_brillouin(system, simulation, res):
 
 ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
-       dsp_rate_divides_simulation_rate, edge_guard_fits_window, channel_seeds_are_distinct,
-       coherent_needs_carrier_recovery, coherent_mzm_at_null, imdd_power_below_brillouin)
+       window_holds_whole_symbols, edge_guard_fits_window,
+       channel_seeds_are_distinct, single_channel_kind, imdd_wdm_needs_demux_filter,
+       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin,
+       measured_channels_exist)
 
 def validate(system: SystemConfig, simulation: SimulationConfig, raise_on_error=False):
     res = resolve(system, simulation)

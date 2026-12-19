@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 import numpy as np
 from ...core.context import SimContext, rng_from_seed
-from ...core.signals import Bits, SignalGeometry
+from ...core.signal import Bits, SignalGeometry
 
 @dataclass(frozen=True)
 class BitSource:
