@@ -172,6 +172,18 @@ def single_channel_kind(system, simulation, res):
             "Simule os canais IMDD e os coerentes em sistemas separados.")]
     return []
 
+def measured_channels_exist(system, simulation, res):
+    """Os canais de simulation.measured_channels existem no sistema."""
+    if simulation.measured_channels is None:
+        return []
+    known = {c.index for c in system.channels}
+    missing = sorted(set(simulation.measured_channels) - known)
+    if missing:
+        return [Violation("MeasuredChannelsExist", Severity.ERROR,
+            f"simulation.measured_channels pede os canais {missing}, que nao existem.",
+            f"Use indices entre os dos canais: {sorted(known)}.")]
+    return []
+
 def imdd_wdm_needs_demux_filter(system, simulation, res):
     """No IMDD com mais de um canal, cada receptor precisa do filtro do demux."""
     v = []
@@ -245,7 +257,8 @@ ALL = (nyquist_satisfied, integer_samples_per_symbol, channels_do_not_overlap,
        fft_size_is_efficient, ssfm_step_resolves_nonlinearity, window_fits_symbols,
        window_holds_whole_symbols, edge_guard_fits_window,
        channel_seeds_are_distinct, single_channel_kind, imdd_wdm_needs_demux_filter,
-       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin)
+       coherent_needs_carrier_recovery, lo_offset_within_estimator, imdd_power_below_brillouin,
+       measured_channels_exist)
 
 def validate(system: SystemConfig, simulation: SimulationConfig, raise_on_error=False):
     res = resolve(system, simulation)

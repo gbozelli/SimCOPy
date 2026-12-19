@@ -48,7 +48,15 @@ r.output("link.span0.fiber")        # sinal na saida de qualquer estagio
 s = sweep(r.system, r.simulation, "link.spans[0].fiber.length", np.arange(20e3, 41e3, 1e3))
 ```
 
-Os pontos também podem rodar ao mesmo tempo, cada um num processo, com `processes` (`None` usa um processo por núcleo; na linha de comando, `--processes`). Nesse caso cada ponto roda inteiro, sem reaproveitar os estágios, mas as métricas são as mesmas, porque o ruído de cada bloco sai da semente e não da ordem. Cada processo guarda uma simulação inteira na memória: com 2^18 símbolos, de 1 a 2 GB. No Windows, um script que use a varredura em paralelo precisa do `if __name__ == "__main__":`.
+Os pontos também podem rodar ao mesmo tempo, cada um num processo, com `processes` (`None` usa um processo por núcleo; na linha de comando, `--processes`). Nesse caso cada ponto roda inteiro, sem reaproveitar os estágios, mas as métricas são as mesmas, porque o ruído de cada bloco sai da semente e não da ordem. Cada processo guarda uma simulação inteira na memória: com 2^18 símbolos, de 1 a 2 GB. No Windows, um script que use a varredura em paralelo precisa do `if __name__ == "__main__":`. Sem `simulation.threads`, os núcleos são divididos entre os processos, para não haver mais threads que núcleos.
+
+## Execução dos estágios
+
+O pipeline é uma lista de estágios, cada um com as suas entradas. Com `simulation.threads` diferente de 1, cada estágio roda numa thread assim que as entradas dele ficam prontas: os transmissores dos canais rodam juntos, e depois do enlace, os receptores. `None` (padrão) usa uma thread por núcleo, e 1 roda em sequência. O resultado é o mesmo nos dois casos, porque cada bloco sorteia o ruído pelo seu id, e não pela ordem.
+
+As threads dividem a memória, ao contrário dos processos da varredura, mas só rodam ao mesmo tempo quando o bloco libera o interpretador do Python: as contas do numpy e do scipy, a fibra na GPU e os laços do DSP cego, compilados pelo Numba ('kernels/rx/dsp.py'). No 400ZR com 16384 símbolos, na GPU em precisão simples, a simulação caiu de 5,7 s em sequência para 3,7 s com as threads.
+
+Com `simulation.measured_channels`, só os canais pedidos são recebidos e medidos. Os outros continuam a ser transmitidos, porque passam pela fibra e interferem nos medidos. Os estágios que sobram são os dos canais pedidos e aqueles de que eles dependem ('prune' em 'runner.py'), e as métricas dos canais pedidos são as mesmas da simulação completa. No 400ZR, medir só o canal 2 tira três dos quatro receptores, a parte mais demorada depois da fibra.
 
 ## link.py
 

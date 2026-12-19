@@ -61,6 +61,7 @@ Regras de janela e medida:
 
 Regras de canais e enlace:
 - SingleChannelKind (erro): canais IMDD e coerentes no mesmo sistema, que a montagem não cobre,
+- MeasuredChannelsExist (erro): simulation.measured_channels pede um canal que não está no sistema,
 - IMDDWDMNeedsDemuxFilter (erro): no IMDD com mais de um canal, cada receptor precisa do filtro do demux (rx.optical_filter),
 - ChannelsDoNotOverlap (aviso): o espaçamento entre canais vizinhos é menor que a banda ocupada por eles,
 - SSFMStepResolvesNonlinearity (aviso): o passo máximo da SSFM é maior que um décimo do comprimento não linear da fibra,
