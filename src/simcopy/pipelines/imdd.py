@@ -2,87 +2,55 @@
 
 from __future__ import annotations
 from dataclasses import replace
-from ..components.optical.amplifier import Amplifier
-from ..components.optical.fiber import Fiber
-from ..components.optical.power import PowerControl
-from ..components.optical.wdm import Demultiplexer, Multiplexer
+from ..components.link.power import PowerControl
+from ..components.link.wdm import Demultiplexer
+from ..components.measurement.meters import OOKMeter, PAMMeter
 from ..components.rx.photodiode import Photodiode
 from ..components.tx.bits_source import BitSource
 from ..components.tx.imdd_driver import NRZDriver
+from ..components.tx.mapper import Mapper
 from ..components.tx.laser import DirectModulatedLaser
 from ..components.tx.modulator import ExternalModulator
 from ..config.resolve import Resolved, ResolvedChannel
 from ..config.simulation import SimulationConfig
-from ..config.system import DirectModulation, IMDDChannel, SystemConfig
-
-Chain = list[tuple[str, object]]                      # estagios em serie: (id, bloco)
-Pipeline = list[tuple[str, object, tuple[str, ...]]]  # (id, bloco, ids das entradas)
-
-def channel_frequency(system: SystemConfig, rc: ResolvedChannel) -> float:
-    """Frequencia absoluta do canal: centro da banda + desvio do canal."""
-    return system.center_frequency + rc.f0
+from ..config.channel import DirectModulation, IMDDChannel
+from ..config.system import SystemConfig
+from .link import Chain, Pipeline, build_mux_and_link, channel_frequency, in_series
 
 def build_imdd_tx(channel: IMDDChannel, rc: ResolvedChannel, system: SystemConfig) -> Chain:
-    """Bits -> sinal eletrico -> campo optico, em banda base do canal, com o desvio do canal em
-    Waveform.f0 (quem desloca o canal para a grade e o mux)."""
+    """Bits -> niveis -> sinal eletrico -> campo optico, em banda base do canal, com o desvio do canal em
+    Signal.reference_offset (quem desloca o canal para a grade e o mux)."""
     p = f"ch{channel.index}.tx"
     freq = channel_frequency(system, rc)          # h*nu do laser
     chain: Chain = [
         (f"{p}.bits", BitSource(rc.geometry, channel.seed, id=f"{p}.bits")),
+        (f"{p}.mapper", Mapper(channel.modulation.name, channel.symbol_rate, channel.index,
+                               id=f"{p}.mapper")),
         (f"{p}.driver", NRZDriver(channel.symbol_rate, channel.tx.driver, channel.index,
                                   id=f"{p}.driver")),
     ]
     fe = channel.tx.frontend
     if isinstance(fe, DirectModulation):
         chain.append((f"{p}.laser", DirectModulatedLaser(fe.laser, freq, fe.bias_ratio,
-                                                         fe.modulation_ratio,
-                                                         channel_offset=rc.f0)))
+                                                         fe.modulation_ratio, noise=True,
+                                                         channel_offset=rc.channel_offset)))
     else:
         chain.append((f"{p}.modulator", ExternalModulator(fe.laser, fe.mzm, freq,
                                                           fe.drive_amplitude,
                                                           id=f"{p}.modulator",
-                                                          channel_offset=rc.f0)))
+                                                          channel_offset=rc.channel_offset)))
     if channel.launch_power is not None:
         chain.append((f"{p}.power", PowerControl(channel.launch_power, id=f"{p}.power")))
     return chain
 
-def signal_band(system: SystemConfig) -> tuple[float, float]:
-    """Banda ocupada pelos canais [Hz], relativa ao centro da grade: do canal mais baixo ao mais
-    alto, com uma margem de meio espacamento de canal ou de uma taxa de simbolos, a que for maior
-    (cobre o lobulo principal de um sinal NRZ). E a banda em que o amplificador controlado por
-    potencia mede a entrada (duvida 24, resposta de 2026-11-16)."""
-    offsets = system.channel_offsets()
-    margin = max(system.channel_spacing / 2.0, max(c.symbol_rate for c in system.channels))
-    return (min(offsets) - margin, max(offsets) + margin)
-
-def build_link(system: SystemConfig, simulation: SimulationConfig) -> Chain:
-    """Booster (opcional) e, para cada elemento de link.spans, a fibra e o amplificador (opcional).
-    Fibra padrao + compensadora + amplificador sao dois elementos: [SMF] e [DCF + amplificador]."""
-    fc, n = system.center_frequency, system.n_channels
-    band = signal_band(system)
-    chain: Chain = []
-    if system.link.booster is not None:
-        chain.append(("link.booster", Amplifier(system.link.booster, fc, n, id="link.booster",
-                                                signal_band=band)))
-    for k, span in enumerate(system.link.spans):
-        s = f"link.span{k}"
-        chain.append((f"{s}.fiber", Fiber(span.fiber, fc, id=f"{s}.fiber",
-                                          max_step=simulation.ssfm_max_step,
-                                          max_phase_deg=simulation.ssfm_max_phase_change_deg,
-                                          local_error=simulation.ssfm_local_error)))
-        if span.amplifier is not None:
-            chain.append((f"{s}.amplifier", Amplifier(span.amplifier, fc, n,
-                                                      id=f"{s}.amplifier", signal_band=band)))
-    return chain
-
 def build_imdd_rx(channel: IMDDChannel, rc: ResolvedChannel,
                   simulation: SimulationConfig) -> Chain:
-    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos (duvida 6): o ruido
+    """Demux (se configurado) e fotodetector. As chaves de ruido tem dois donos: o ruido
     entra se o dispositivo e a simulacao o pedem."""
     p = f"ch{channel.index}.rx"
     chain: Chain = []
     if channel.rx.optical_filter is not None:
-        chain.append((f"{p}.demux", Demultiplexer(channel.rx.optical_filter, rc.f0,
+        chain.append((f"{p}.demux", Demultiplexer(channel.rx.optical_filter, rc.channel_offset,
                                                   channel.index, rc.geometry, id=f"{p}.demux")))
     pd = channel.rx.photodiode
     pd = replace(pd, shot_noise=pd.shot_noise and simulation.shot_noise,
@@ -92,30 +60,24 @@ def build_imdd_rx(channel: IMDDChannel, rc: ResolvedChannel,
                                                 id=f"{p}.photodiode")))
     return chain
 
-def _in_series(chain: Chain, first_input: str | None) -> Pipeline:
-    out, prev = [], first_input
-    for sid, block in chain:
-        out.append((sid, block, (prev,) if prev is not None else ()))
-        prev = sid
-    return out
-
 def build(system: SystemConfig, simulation: SimulationConfig, resolved: Resolved) -> Pipeline:
     """Transmissores -> (mux) -> enlace -> receptores, na ordem de execucao."""
     pipeline: Pipeline = []
     tx_ends = []
     for c, rc in zip(system.channels, resolved.channels):
-        tx = _in_series(build_imdd_tx(c, rc, system), None)
+        tx = in_series(build_imdd_tx(c, rc, system), None)
         pipeline += tx
         tx_ends.append(tx[-1][0])
-    if system.n_channels > 1:
-        offsets = tuple(rc.f0 for rc in resolved.channels)
-        pipeline.append(("mux", Multiplexer(offsets, system.mux, id="mux"), tuple(tx_ends)))
-        link_input = "mux"
-    else:
-        link_input = tx_ends[0]
-    link = _in_series(build_link(system, simulation), link_input)
-    pipeline += link
-    link_end = link[-1][0] if link else link_input
+    shared, link_end = build_mux_and_link(system, simulation, resolved, tx_ends)
+    pipeline += shared
     for c, rc in zip(system.channels, resolved.channels):
-        pipeline += _in_series(build_imdd_rx(c, rc, simulation), link_end)
+        rx = in_series(build_imdd_rx(c, rc, simulation), link_end)
+        pipeline += rx + [measure_imdd(c, rc, rx[-1][0])]
     return pipeline
+
+def measure_imdd(channel: IMDDChannel, rc: ResolvedChannel, current: str):
+    """Medidor do canal: OOK ou PAM, com a corrente `current` e os bits transmitidos."""
+    sid = f"ch{channel.index}.measure"
+    k, sps, guard = channel.modulation.bits_per_symbol, rc.samples_per_symbol, rc.edge_guard_symbols
+    meter = (PAMMeter(k, sps, guard, id=sid) if k > 1 else OOKMeter(sps, guard, id=sid))
+    return (sid, meter, (current, f"ch{channel.index}.tx.bits"))

@@ -1,5 +1,6 @@
 # So os campos obrigatorios de um canal coerente. Tudo o que falta aqui deve sair
-# com os padroes definidos em config/system.py e config/simulation.py. A polarizacao vai
+# com os padroes definidos nas classes de config/ (system.py e os arquivos que ele usa) e
+# config/simulation.py. A polarizacao vai
 # explicita porque o padrao, DP, pede rx.dsp.
 
 system:

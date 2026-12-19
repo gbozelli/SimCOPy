@@ -232,12 +232,14 @@ class Domain(Enum):
     ELECTRICAL = "electrical"
     OPTICAL = "optical"
 
-class Waveform:              # sinal elétrico ou óptico
-    samples: np.ndarray      # (1, N) ou (2, N), complexo
+class Signal:                # sinal elétrico ou óptico, na grade da simulação ou numa própria
+    samples: np.ndarray      # (1, N) ou (2, N), complexo, N = grid.n_samples
     grid: TimeGrid           # taxa de amostragem e número de amostras
     domain: Domain
     geometry: SignalGeometry # símbolos, bits e amostras por símbolo, polarizações
-    f0: float                # desvio do canal em relação ao centro da banda
+    symbol_rate: float | None  # None no campo agregado depois do mux
+    reference_offset: float  # referência da envoltória em relação ao centro da banda
+    resolution_bits: int | None  # bits do ADC
     channel_id: int | None
 
 class SystemConfig:          # o que é simulado

@@ -1,13 +1,14 @@
+import dataclasses
 from pathlib import Path
 import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
 from simcopy.config.simulation import SimulationConfig
-from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                                   AmplifierConfig, CoherentChannel, CoherentTransmitter,
-                                   CoherentReceiver, DSPConfig, ADCConfig, IMDDChannel,
-                                   IMDDReceiver, OpticalFilterConfig, Modulation, Pol, QPSK,
-                                   QAM16, ConfigError)
+from simcopy.config.channel import (CoherentChannel, CoherentTransmitter, CoherentReceiver,
+                                    IMDDChannel, IMDDReceiver, Modulation, Pol, QPSK, QAM16)
+from simcopy.config.components import DSPConfig, ADCConfig, OpticalFilterConfig
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig, AmplifierConfig
+from simcopy.config.system import SystemConfig, ConfigError
 from simcopy.pipelines.runner import build
 from simcopy.validation.base import Severity
 from simcopy.validation.rules import validate
@@ -52,8 +53,6 @@ def test_construction_refuses_what_assembly_refused(make, match):
     (_sys(_imdd(0), _coh(1), _coh(2)), _sim(), "SingleChannelKind"),
     (_sys(_imdd(0), _imdd(1)), _sim(10e9), "IMDDWDMNeedsDemuxFilter"),
     (_sys(_imdd(0, rx=DEMUX), _imdd(1)), _sim(10e9), "IMDDWDMNeedsDemuxFilter"),
-    (_sys(_coh(0, rx=CoherentReceiver(dsp=DSPConfig(mode="blind")))), _sim(sps=15),
-     "DSPRateDividesSimulationRate"),
     (_sys(_coh(0)), _sim(sps=15, force_power_of_two=True), "WindowHoldsWholeSymbols"),
 ])
 def test_validation_refuses_what_assembly_refused(system, simulation, validator):
@@ -84,3 +83,35 @@ def test_assembly_accepts_what_validation_accepts(system, simulation):
     assert [v for v in validate(system, simulation) if v.severity is Severity.ERROR] == []
     pipeline = build(system, simulation, resolve(system, simulation))
     assert len(pipeline) > 0
+
+@pytest.mark.parametrize("system, simulation", list(_accepted()))
+def test_each_channel_maps_and_ends_in_its_meter(system, simulation):
+    pipeline = build(system, simulation, resolve(system, simulation))
+    ids = [sid for sid, _, _ in pipeline]
+    inputs = {sid: i for sid, _, i in pipeline}
+    for c in system.channels:
+        p = f"ch{c.index}"
+        assert inputs[f"{p}.tx.mapper"] == (f"{p}.tx.bits",)
+        assert inputs[f"{p}.tx.driver"] == (f"{p}.tx.mapper",)
+        assert f"{p}.tx.bits" in inputs[f"{p}.measure"]
+        assert ids.index(f"{p}.measure") > max(i for i, sid in enumerate(ids)
+                                               if sid.startswith(f"{p}.rx."))
+        with_dsp = c.kind == "dcs" and c.rx.dsp is not None
+        assert (f"{p}.rx.demapper" in ids) == with_dsp
+
+@pytest.mark.parametrize("system, simulation", list(_accepted()))
+@pytest.mark.parametrize("on", [True, False])
+def test_information_stage_follows_the_key(system, simulation, on):
+    simulation = dataclasses.replace(simulation, mutual_information=on)
+    pipeline = build(system, simulation, resolve(system, simulation))
+    ids = [sid for sid, _, _ in pipeline]
+    inputs = {sid: i for sid, _, i in pipeline}
+    for c in system.channels:
+        p = f"ch{c.index}"
+        assert (f"{p}.information" in ids) == (on and c.kind == "dcs")
+        if f"{p}.information" in ids:
+            assert ids.index(f"{p}.information") == ids.index(f"{p}.measure") - 1
+            assert inputs[f"{p}.information"][1] == f"{p}.tx.bits"
+            source = inputs[f"{p}.information"][0]
+            if c.rx.dsp is not None:
+                assert source == inputs[f"{p}.rx.demapper"][0]

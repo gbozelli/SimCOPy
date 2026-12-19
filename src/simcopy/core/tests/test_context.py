@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import TimeGrid
 from simcopy.core.context import SimContext, rng_from_seed
 
 mock_time_grid = TimeGrid(1e12, 16)
