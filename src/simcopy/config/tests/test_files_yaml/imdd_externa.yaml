@@ -12,7 +12,7 @@ system:
       launch_power: 1.0e-3
       tx:
         rolloff: 0.3
-        driver: {filter_type: butterworth, filter_order: 5, bandwidth_factor: 0.8}
+        driver: {filter_type: bessel, filter_order: 5, bandwidth_factor: 0.8}
         frontend:
           scheme: external
           drive_amplitude: 0.2

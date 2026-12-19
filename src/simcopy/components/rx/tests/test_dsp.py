@@ -3,10 +3,9 @@ import pytest
 
 from simcopy.components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensator, MatchedFilter
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
-from simcopy.kernels.mapping import map_bits
-from simcopy.kernels.pulse_shaping import root_raised_cosine_response, shape_pulses
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
+from simcopy.kernels.common.mapping import map_bits
+from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response, shape_pulses
 
 RS = 32e9
 SPS = 8
@@ -19,7 +18,7 @@ CTX = SimContext(grid=GRID, root_seed=1)
 def waveform(samples, domain=Domain.ELECTRICAL):
     samples = np.atleast_2d(samples)
     g = SignalGeometry(n_symbols=N_SYMBOLS, bits_per_symbol=2, samples_per_symbol=SPS, n_pol=samples.shape[0])
-    return Waveform(samples=samples, grid=GRID, domain=domain, geometry=g, channel_id=0)
+    return Signal(samples=samples, grid=GRID, domain=domain, geometry=g, channel_id=0)
 
 
 def symbols(modulation, n_pol, seed):
