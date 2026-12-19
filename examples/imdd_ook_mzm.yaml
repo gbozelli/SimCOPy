@@ -1,7 +1,7 @@
 # IMDD com modulacao externa: laser CW -> MZM -> fibra -> fotodetector (notebook 07, ultima celula).
 # Rodar:  simcopy run examples/imdd_ook_mzm.yaml -o resultados/mzm
 #         simcopy sweep examples/imdd_ook_mzm.yaml --param link.spans[0].fiber.length --range 20e3 40e3 1e3
-# Unidades do SI (W, Hz, m, s). Guia: memory/docs/sistema_imdd.md.
+# Unidades do SI (W, Hz, m, s).
 
 system:
   center_wavelength: 1550.0e-9          # ou center_frequency; o outro e derivado por c

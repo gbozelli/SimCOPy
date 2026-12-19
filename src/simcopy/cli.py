@@ -18,7 +18,7 @@ def _describe(system, simulation, res):
     print(f"grade   : fs = {simulation.sampling_rate/1e9:.2f} GHz | N = {res.n_samples} "
           f"| janela = {res.window*1e6:.3f} us")
     for c, rc in zip(system.channels, res.channels):
-        print(f"  canal {c.index}: f0 = {rc.f0/1e9:+7.1f} GHz | {c.modulation.name} "
+        print(f"  canal {c.index}: desvio = {rc.channel_offset/1e9:+7.1f} GHz | {c.modulation.name} "
               f"{c.pol.name} | SpS = {rc.samples_per_symbol} | "
               f"{rc.n_symbols} simbolos | {rc.geometry.n_bits} bits")
     for i, rf in enumerate(res.fibers):
@@ -32,10 +32,12 @@ def _save_json(path: Path, data: dict):
     print(f"gravado: {path}")
 
 def _plottable(result, sid: str) -> bool:
-    """plot_stage serve a estágios com entrada, na grade da simulação (não na taxa do DSP)."""
+    """plot_stage serve a estágios com entrada, na grade da simulação (não na do DSP)."""
     st = result.stage(sid)
     signals = [st.output] + [result.output(i) for i in st.inputs[:1]]
-    return bool(st.inputs) and all(hasattr(s, "grid") or hasattr(s, "data") for s in signals)
+    grid = result.context.grid
+    return bool(st.inputs) and all(hasattr(s, "data") or getattr(s, "grid", None) == grid
+                                   for s in signals)
 
 def _save_figures(out: Path, result):
     try:
@@ -69,6 +71,9 @@ def main(argv=None):
     ap.add_argument("--param", help="sweep: campo varrido, ex. link.spans[0].fiber.length")
     ap.add_argument("--range", nargs=3, type=float, metavar=("INICIO", "FIM", "PASSO"),
                     help="sweep: valores de INICIO a FIM (inclusive) com PASSO")
+    ap.add_argument("--processes", type=int, default=1,
+                    help="sweep: pontos rodando ao mesmo tempo, um processo cada (0 = um por "
+                         "nucleo); padrao 1, em sequencia")
     a = ap.parse_args(argv)
 
     system, simulation = load(a.config)
@@ -111,7 +116,8 @@ def main(argv=None):
             m = r.metrics[min(r.metrics)]
             print(f"  {a.param} = {v:.6g}: Q = {m.q:.3f} | BER por Q = {m.ber_q:.3e}")
 
-        s = sweep(system, simulation, a.param, values, on_point=progresso)
+        s = sweep(system, simulation, a.param, values, on_point=progresso,
+                  processes=a.processes or None)
         if a.out:
             out = Path(a.out)
             _save_json(out / "varredura.json", s.to_dict())
