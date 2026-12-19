@@ -53,8 +53,6 @@ def test_construction_refuses_what_assembly_refused(make, match):
     (_sys(_imdd(0), _coh(1), _coh(2)), _sim(), "SingleChannelKind"),
     (_sys(_imdd(0), _imdd(1)), _sim(10e9), "IMDDWDMNeedsDemuxFilter"),
     (_sys(_imdd(0, rx=DEMUX), _imdd(1)), _sim(10e9), "IMDDWDMNeedsDemuxFilter"),
-    (_sys(_coh(0, rx=CoherentReceiver(dsp=DSPConfig(mode="blind")))), _sim(sps=15),
-     "DSPRateDividesSimulationRate"),
     (_sys(_coh(0)), _sim(sps=15, force_power_of_two=True), "WindowHoldsWholeSymbols"),
 ])
 def test_validation_refuses_what_assembly_refused(system, simulation, validator):

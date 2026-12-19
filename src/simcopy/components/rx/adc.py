@@ -2,10 +2,11 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import ClassVar
+import numpy as np
 from ...config.components import ADCConfig, DSPConfig
 from ...core.context import SimContext
 from ...core.signal import Domain, Signal, SignalError
-from ...kernels.rx.adc import sample_and_quantize
+from ...kernels.rx.adc import resample, sample_and_quantize
 from ...kernels.rx.dsp import blind_receiver
 
 @dataclass(frozen=True)
@@ -19,13 +20,17 @@ class ADC:
 
     def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.ELECTRICAL, self.id)
-        g = x.geometry
-        if g.samples_per_symbol % self.adc.samples_per_symbol:
-            raise SignalError(f"{self.id}: {g.samples_per_symbol} amostras por simbolo na grade nao "
-                              f"sao multiplo das {self.adc.samples_per_symbol} do ADC.")
-        decimation = g.samples_per_symbol // self.adc.samples_per_symbol
-        samples = sample_and_quantize(x.samples[:g.n_pol], decimation, self.adc.resolution_bits,
-                                      self.adc.full_scale_rms, self.sampling_offset % decimation)
+        g, a = x.geometry, self.adc
+        ratio = x.grid.sampling_rate / (a.samples_per_symbol * self.symbol_rate)
+        decimation = round(ratio)
+        if decimation >= 1 and abs(ratio - decimation) <= 1e-9 * ratio:
+            samples = sample_and_quantize(x.samples[:g.n_pol], decimation, a.resolution_bits,
+                                          a.full_scale_rms, self.sampling_offset % decimation)
+        else:
+            # razão fracionária: reamostra pela FFT, com o deslocamento em amostras da grade
+            shifted = np.roll(x.samples[:g.n_pol], -self.sampling_offset, axis=1)
+            samples = sample_and_quantize(resample(shifted, round(x.grid.n_samples / ratio)),
+                                          1, a.resolution_bits, a.full_scale_rms)
         return Signal.at_rate(samples=samples, symbol_rate=self.symbol_rate,
                               geometry=replace(g, samples_per_symbol=self.adc.samples_per_symbol),
                               resolution_bits=self.adc.resolution_bits or None,

@@ -2,7 +2,7 @@
 # graus + deteccao balanceada (notebook 08; aula, ultimo passo do coerente).
 # Rodar:  simcopy run examples/coerente_qpsk.yaml -o resultados/qpsk
 #         simcopy sweep examples/coerente_qpsk.yaml --param channels[0].launch_power --range 50e-9 250e-9 50e-9
-# Unidades do SI (W, Hz, m, s). Guia: memory/docs/sistema_coerente.md.
+# Unidades do SI (W, Hz, m, s).
 
 system:
   center_wavelength: 1550.0e-9

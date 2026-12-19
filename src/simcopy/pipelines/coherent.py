@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import replace
+from ..components.link.polarization import PolarizationBeamCombiner, PolarizationBeamSplitter
 from ..components.link.power import PowerControl
 from ..components.link.wdm import Demultiplexer
 from ..components.measurement.aligner import TransmittedAligner
@@ -44,9 +45,13 @@ def build_coherent_tx(channel: CoherentChannel, rc: ResolvedChannel,
         (f"{p}.modulator", IQModulator(tx.mzm, tx.iq, tx.drive_depth, tx.predistortion,
                                        id=f"{p}.modulator"), (f"{p}.laser", f"{p}.driver")),
     ]
+    last = f"{p}.modulator"
+    if channel.pol.n_pol == 2:
+        pipeline.append((f"{p}.pbc", PolarizationBeamCombiner(tx.pbc, id=f"{p}.pbc"), (last,)))
+        last = f"{p}.pbc"
     if channel.launch_power is not None:
         pipeline.append((f"{p}.power", PowerControl(channel.launch_power, id=f"{p}.power"),
-                         (f"{p}.modulator",)))
+                         (last,)))
     return pipeline
 
 def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: SystemConfig,
@@ -63,6 +68,9 @@ def build_coherent_rx(channel: CoherentChannel, rc: ResolvedChannel, system: Sys
         pipeline.append((f"{p}.demux", Demultiplexer(optical, rc.channel_offset, channel.index, rc.geometry,
                                                      id=f"{p}.demux"), (signal,)))
         signal = f"{p}.demux"
+    if channel.pol.n_pol == 2:
+        pipeline.append((f"{p}.pbs", PolarizationBeamSplitter(rx.pbs, id=f"{p}.pbs"), (signal,)))
+        signal = f"{p}.pbs"
     # depois do mux o campo esta referenciado ao centro da banda: o oscilador local vai para a
     # frequencia do canal. Com um canal so, rc.channel_offset = 0.
     lo_frequency = rc.channel_offset + rx.lo_frequency_offset
