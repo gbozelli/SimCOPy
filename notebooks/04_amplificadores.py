@@ -39,11 +39,11 @@ import matplotlib.pyplot as plt
 from simcopy.plotting import apply_style
 apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy/plotting.py)
 
-from simcopy.core.grid import TimeGrid
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import (H_PLANCK, Q_ELECTRON, db_per_m_to_np_per_m, db_to_lin, dbm_to_w,
                                 lin_to_db, w_to_dbm)
-from simcopy.kernels.amplifier import amplify, ase_psd, nsp_from_noise_figure
-from simcopy.kernels.ssfm import FiberKernelParams, propagate
+from simcopy.kernels.link.amplifier import amplify, ase_psd, nsp_from_noise_figure
+from simcopy.kernels.link.fiber.ssfm import FiberKernelParams, propagate
 
 f0 = 193.1e12                                          # [Hz]
 photon_energy = H_PLANCK * f0                          # [J]
@@ -203,7 +203,7 @@ def chain(length, n_amplifiers, seed):
     noise = np.zeros((2, short_grid.n_samples), dtype=complex)             # basta propagar o ruído
     osnr = []
     for _ in range(n_amplifiers):
-        noise = propagate(noise, short_grid.omega, FiberKernelParams(length, 0.0, 0.0, alpha))
+        noise = propagate(noise, short_grid.omega, FiberKernelParams(length, 0.0, 0.0, alpha), max_step=5e3, max_phase_deg=0.5)
         noise = amplify(noise, db_to_lin(gain_db), ase_density(gain_db, 5), fs, rng)
         osnr.append(lin_to_db(dbm_to_w(0) / band_power(noise, reference_band)))
     return np.array(osnr)
@@ -324,18 +324,17 @@ plt.show()
 # Vamos conferir os dois com o sinal de −20 dBm.
 
 # %%
-from simcopy.components.optical.amplifier import Amplifier
-from simcopy.config.system import AmplifierConfig
+from simcopy.components.link.amplifier import Amplifier
+from simcopy.config.link import AmplifierConfig
 from simcopy.core.context import SimContext
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
 
 geometry = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=2)
-x = Waveform(samples=continuous_wave(dbm_to_w(-20)), grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
+x = Signal(samples=continuous_wave(dbm_to_w(-20)), grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
 ctx = SimContext(grid=grid, root_seed=1)
 configs = {"ganho fixo de 20 dB": AmplifierConfig(mode="fixed_gain", gain_db=20, noise_figure_db=5),
            "saída fixa de 0 dBm": AmplifierConfig(mode="target_output_power", output_power=1e-3, noise_figure_db=5)}
 for name, amplifier_config in configs.items():
-    amplifier = Amplifier(amplifier_config, f0)
+    amplifier = Amplifier(amplifier_config, f0, n_channels=1, id="amplifier")
     output = amplifier(x, ctx).samples
     noise = output - np.sqrt(amplifier.gain(x)) * x.samples
     osnr = lin_to_db(amplifier.gain(x) * x.power / band_power(noise, reference_band))
@@ -343,7 +342,7 @@ for name, amplifier_config in configs.items():
 
 # %% [markdown]
 # Para essa entrada, os dois jeitos dão o mesmo ganho, e a OSNR é a da equação (33 dB).
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_amplifier.py' e 'components/optical/tests/test_amplifier.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/link/tests/test_amplifier.py' e 'components/link/tests/test_amplifier.py').
 
 # %% [markdown]
 # ## Referências
