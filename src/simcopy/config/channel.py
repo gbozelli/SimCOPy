@@ -1,13 +1,14 @@
 """Configuração dos canais: formatos, polarização, transmissores e receptores."""
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Literal, Union
 from .components import (ADCConfig, CWLaserConfig, DSPConfig, ElectricalFilterConfig,
                          IQImpairments, IQMZMConfig, MZMConfig, OpticalFilterConfig,
-                         PhotodiodeConfig, RateEquationLaserConfig)
+                         PhotodiodeConfig, PolarizationBeamConfig, RateEquationLaserConfig)
 from .errors import ConfigError
+from .levels import advanced, basic, development
 
 class Pol(Enum):
     SP = 1
@@ -28,52 +29,55 @@ QPSK  = Modulation("QPSK", 2)
 QAM16 = Modulation("16QAM", 4)
 QAM64 = Modulation("64QAM", 6)
 IMDD_FORMATS = {"OOK": OOK, "PAM4": PAM4}
-# Os formatos coerentes são os que têm mapeamento em kernels/mapping.py (o 32QAM, em cruz, ainda não).
+# Os formatos coerentes são os que têm mapeamento em kernels/common/mapping.py (o 32QAM, em cruz, ainda não).
 DCS_FORMATS = {"BPSK": BPSK, "QPSK": QPSK, "16QAM": QAM16, "64QAM": QAM64}
 SQUARE_QAM_FORMATS = ("16QAM", "64QAM")    # os que pedem o filtro casado com a raiz do cosseno
 
 @dataclass(frozen=True)
 class DirectModulation:
     """Laser de modulação direta."""
-    laser: RateEquationLaserConfig
-    bias_ratio: float                    # I_b/I_th
-    modulation_ratio: float              # I_m/I_th
-    scheme: Literal["direct"] = "direct"
+    laser: RateEquationLaserConfig = advanced()
+    bias_ratio: float = advanced()        # I_b/I_th
+    modulation_ratio: float = advanced()  # I_m/I_th
+    scheme: Literal["direct"] = basic("direct")
 
 @dataclass(frozen=True)
 class ExternalModulation:
     """Laser CW + MZM em push-pull na quadratura"""
-    scheme: Literal["external"] = "external"
-    laser: CWLaserConfig = field(default_factory=CWLaserConfig)
-    mzm: MZMConfig = field(default_factory=MZMConfig)
-    drive_amplitude: float = 0.25        # pico por braço / V_pi
+    scheme: Literal["external"] = basic("external")
+    laser: CWLaserConfig = advanced(factory=CWLaserConfig)
+    mzm: MZMConfig = advanced(factory=MZMConfig)
+    drive_amplitude: float = advanced(0.25)  # pico por braço / V_pi
 
 @dataclass(frozen=True)
 class IMDDTransmitter:
     # Padrão: modulação externa (CW), que tem valores padrão.
     # A mod. direta exige os parâmetros de RE, sem valor padrão.
-    frontend: Union[DirectModulation, ExternalModulation] = field(
-        default_factory=ExternalModulation)
-    driver: ElectricalFilterConfig | None = None   # None = NRZ sem filtro (fins de teste)
-    rolloff: float = 0.2
+    frontend: Union[DirectModulation, ExternalModulation] = basic(factory=ExternalModulation)
+    # None = NRZ sem filtro (fins de teste)
+    driver: ElectricalFilterConfig | None = advanced(None)
+    rolloff: float = advanced(0.2)
 
 @dataclass(frozen=True)
 class IMDDReceiver:
-    photodiode: PhotodiodeConfig = field(default_factory=PhotodiodeConfig)
-    adc: ADCConfig = field(default_factory=ADCConfig)
-    optical_filter: OpticalFilterConfig | None = None   # demux, obrigatório com mais de um canal
+    photodiode: PhotodiodeConfig = advanced(factory=PhotodiodeConfig)
+    adc: ADCConfig = advanced(factory=ADCConfig)
+    # demux, obrigatório com mais de um canal
+    optical_filter: OpticalFilterConfig | None = advanced(None)
 
 @dataclass(frozen=True)
 class CoherentTransmitter:
-    laser: CWLaserConfig = field(default_factory=CWLaserConfig)
-    mzm: IQMZMConfig = field(default_factory=IQMZMConfig)
-    iq: IQImpairments = field(default_factory=IQImpairments)
-    rolloff: float = 0.18
-    drive_depth: float = 1.0
-    predistortion: bool = True
+    laser: CWLaserConfig = advanced(factory=CWLaserConfig)
+    mzm: IQMZMConfig = advanced(factory=IQMZMConfig)
+    iq: IQImpairments = advanced(factory=IQImpairments)
+    rolloff: float = advanced(0.18)
+    drive_depth: float = advanced(1.0)
+    predistortion: bool = development(True)
     # Pulso do transmissor: cosseno levantado inteiro ou a raiz dele.
     # Pede o filtro casado no receptor.
-    pulse: Literal["raised_cosine", "root_raised_cosine"] = "raised_cosine"
+    pulse: Literal["raised_cosine", "root_raised_cosine"] = advanced("raised_cosine")
+    # combinador das duas polarizacoes, so na dupla
+    pbc: PolarizationBeamConfig = advanced(factory=PolarizationBeamConfig)
 
     def __post_init__(self):
         if not 0.0 < self.drive_depth <= 1.0:
@@ -85,16 +89,19 @@ class CoherentTransmitter:
 
 @dataclass(frozen=True)
 class CoherentReceiver:
-    lo: CWLaserConfig = field(default_factory=CWLaserConfig)
-    lo_frequency_offset: float = 500e6
-    photodiode: PhotodiodeConfig = field(default_factory=PhotodiodeConfig)
-    adc: ADCConfig = field(default_factory=ADCConfig)
-    optical_bandwidth: float = 70e9
+    lo: CWLaserConfig = advanced(factory=CWLaserConfig)
+    lo_frequency_offset: float = advanced(500e6)
+    photodiode: PhotodiodeConfig = advanced(factory=PhotodiodeConfig)
+    adc: ADCConfig = advanced(factory=ADCConfig)
+    optical_bandwidth: float = advanced(70e9)
     # free: laser próprio
     # tx_laser: cópia do laser do transmissor
-    lo_source: Literal["free", "tx_laser"] = "free"
-    optical_filter_order: int = 3
-    dsp: DSPConfig | None = None         # None = sem DSP (uma polarização, sem fibra/com fibra compensadora)
+    lo_source: Literal["free", "tx_laser"] = advanced("free")
+    optical_filter_order: int = advanced(3)
+    # divisor das duas polarizacoes, so na dupla
+    pbs: PolarizationBeamConfig = advanced(factory=PolarizationBeamConfig)
+    # None = sem DSP (uma polarização, sem fibra/com fibra compensadora)
+    dsp: DSPConfig | None = advanced(None)
 
     def __post_init__(self):
         if self.lo_source not in ("free", "tx_laser"):
@@ -105,14 +112,14 @@ class CoherentReceiver:
 
 @dataclass(frozen=True)
 class IMDDChannel:
-    index: int
-    symbol_rate: float
-    seed: int
-    modulation: Modulation = OOK
-    launch_power: float | None = None
-    tx: IMDDTransmitter = field(default_factory=IMDDTransmitter)
-    rx: IMDDReceiver = field(default_factory=IMDDReceiver)
-    kind: Literal["imdd"] = "imdd"
+    index: int = basic()
+    symbol_rate: float = basic()
+    seed: int = advanced()
+    modulation: Modulation = basic(OOK)
+    launch_power: float | None = basic(None)
+    tx: IMDDTransmitter = basic(factory=IMDDTransmitter)
+    rx: IMDDReceiver = basic(factory=IMDDReceiver)
+    kind: Literal["imdd"] = basic("imdd")
     @property
     def pol(self) -> Pol: return Pol.SP
 
@@ -126,15 +133,15 @@ class IMDDChannel:
 
 @dataclass(frozen=True)
 class CoherentChannel:
-    index: int
-    symbol_rate: float
-    seed: int
-    modulation: Modulation = QAM16
-    pol: Pol = Pol.DP
-    launch_power: float | None = None
-    tx: CoherentTransmitter = field(default_factory=CoherentTransmitter)
-    rx: CoherentReceiver = field(default_factory=CoherentReceiver)
-    kind: Literal["dcs"] = "dcs"
+    index: int = basic()
+    symbol_rate: float = basic()
+    seed: int = advanced()
+    modulation: Modulation = basic(QAM16)
+    pol: Pol = basic(Pol.DP)
+    launch_power: float | None = basic(None)
+    tx: CoherentTransmitter = basic(factory=CoherentTransmitter)
+    rx: CoherentReceiver = basic(factory=CoherentReceiver)
+    kind: Literal["dcs"] = basic("dcs")
 
     def __post_init__(self):
         if self.modulation.name not in DCS_FORMATS:

@@ -1,7 +1,7 @@
 # Coerente digital, DP-16QAM, um canal, sem fibra, com os defeitos de transmissor do cenario do VPI
 # (notebook 09). O oscilador local e outro laser, a 500 MHz, e o DSP usa os simbolos conhecidos.
 # Rodar:  simcopy run examples/coerente_dp16qam.yaml -o resultados/dp16qam
-# Unidades do SI. Guia: memory/docs/sistema_coerente.md, secao 11.
+# Unidades do SI.
 system:
   center_frequency: 193.7e12
   channels:

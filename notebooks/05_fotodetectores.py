@@ -35,11 +35,10 @@ apply_style()          # estilo das figuras: guia de figuras do TCC (src/simcopy
 from simcopy.components.rx.photodiode import Photodiode
 from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalGeometry, TimeGrid
 from simcopy.core.units import Q_ELECTRON, dbm_to_w, lin_to_db, w_to_dbm
-from simcopy.kernels.filters import apply_response, lowpass_response, noise_bandwidth
-from simcopy.kernels.photodetector import photocurrent, receiver_noise, thermal_density
+from simcopy.kernels.common.filters import apply_response, lowpass_response, noise_bandwidth
+from simcopy.kernels.rx.photodiode import photocurrent, receiver_noise, thermal_density
 
 responsivity = 1.0                                     # [A/W]
 
@@ -166,7 +165,7 @@ rng = np.random.default_rng(0)
 shot_sim, thermal_sim = [], []
 for p in p_points:
     current = np.full(f.size, responsivity * dbm_to_w(p))
-    shot_sim.append(np.var(apply_response(receiver_noise(current, grid.sampling_rate, rng, thermal=0.0), response)))
+    shot_sim.append(np.var(apply_response(receiver_noise(current, grid.sampling_rate, rng, thermal=0.0, shot=True), response)))
     thermal_sim.append(np.var(apply_response(
         receiver_noise(current, grid.sampling_rate, rng, thermal=thermal, shot=False), response)))
 shot_sim, thermal_sim = np.array(shot_sim), np.array(thermal_sim)
@@ -219,12 +218,12 @@ geometry = SignalGeometry(n_symbols=n_bits, bits_per_symbol=1, samples_per_symbo
 # luz ligada nos bits 1, com subidas e descidas suaves
 pulses = apply_response(np.repeat(bits.astype(float), sps), lowpass_response(grid.freq, 2 * bit_rate, "bessel", 4))
 receiver = Photodiode(PhotodiodeConfig(responsivity=responsivity, thermal_noise_density=thermal, bandwidth_factor=0.75),
-                      symbol_rate=bit_rate)
+                      symbol_rate=bit_rate, id="rx.photodiode")
 
 def receive(average_power, seed):
     """Corrente do receptor para uma potência média [W]"""
     field = np.sqrt(2 * average_power * np.clip(pulses, 0, None)).astype(complex)[None, :]
-    x = Waveform(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
+    x = Signal(samples=field, grid=grid, domain=Domain.OPTICAL, geometry=geometry, channel_id=0)
     return receiver(x, SimContext(grid=grid, root_seed=seed)).samples[0].real
 
 def decide(current):
@@ -269,7 +268,7 @@ plt.show()
 # É por isso que o fator Q é útil. Uma BER de $10^{-9}$ precisa de Q = 6, e para contar esses erros seriam necessários mais de $10^{10}$ bits. Pela fórmula, bastam algumas centenas.
 # No próximo sistema (notebook 07), entram o transmissor e a fibra.
 #
-# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/tests/test_photodetector.py', 'kernels/tests/test_filters.py' e 'components/rx/tests/test_photodiode.py').
+# As mesmas comparações estão nos testes automáticos do simcopy ('kernels/rx/tests/test_photodiode.py', 'kernels/common/tests/test_filters.py' e 'components/rx/tests/test_photodiode.py').
 
 # %% [markdown]
 # ## Referências

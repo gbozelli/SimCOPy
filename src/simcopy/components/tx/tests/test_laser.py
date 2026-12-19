@@ -5,10 +5,9 @@ from simcopy.components.tx.laser import CWLaser, DirectModulatedLaser, rate_equa
 from simcopy.config.resolve import resolve_rate_equation_laser
 from simcopy.config.components import CWLaserConfig, RateEquationLaserConfig
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Domain, SignalError, SignalGeometry, Waveform
+from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.core.units import facet_power
-from simcopy.kernels.laser.rate_equations import steady_state
+from simcopy.kernels.tx.laser.rate_equations import steady_state
 
 FREQUENCY = 193.7e12
 FS = 160e9
@@ -28,8 +27,8 @@ def electrical(values, channel_id=0, n=None, domain=Domain.ELECTRICAL):
     n = values.size if n is None else n
     s = np.broadcast_to(values, (n,)).astype(complex)[None, :]
     g = SignalGeometry(n_symbols=n // 16, bits_per_symbol=1, samples_per_symbol=16, n_pol=1)
-    return Waveform(samples=s, grid=TimeGrid(FS, n), domain=domain, geometry=g,
-                    channel_id=channel_id)
+    return Signal(samples=s, grid=TimeGrid(FS, n), domain=domain, geometry=g,
+                  channel_id=channel_id)
 
 
 def context(seed=1, n=1024):
@@ -41,7 +40,7 @@ def context(seed=1, n=1024):
 @pytest.mark.parametrize("channel_offset", [0.0, -75e9, 75e9])
 def test_cw_laser_has_constant_power_in_x(power, linewidth, channel_offset):
     cfg = CWLaserConfig(power=power, linewidth=linewidth)
-    y = CWLaser(cfg, FREQUENCY, channel_offset=channel_offset)(electrical(0.0, n=1024), context())
+    y = CWLaser(cfg, FREQUENCY, channel_offset=channel_offset, rng_role="tx_laser_phase")(electrical(0.0, n=1024), context())
     assert np.abs(y.samples[0]) ** 2 == pytest.approx(np.full(1024, power), rel=1e-12)
     assert np.all(y.samples[1] == 0.0)
     assert (y.domain, y.reference_offset, y.channel_id) == (Domain.OPTICAL, channel_offset, 0)
@@ -53,7 +52,7 @@ def test_cw_laser_offset_is_blue_for_positive_values(offset_bins, power):
     n = 1024
     offset = offset_bins * FS / n
     cfg = CWLaserConfig(power=power, linewidth=0.0)
-    y = CWLaser(cfg, FREQUENCY, frequency_offset=offset)(electrical(0.0, n=n), context(n=n))
+    y = CWLaser(cfg, FREQUENCY, frequency_offset=offset, rng_role="tx_laser_phase")(electrical(0.0, n=n), context(n=n))
     spectrum = np.abs(np.fft.fft(y.samples[0])) ** 2
     peak = y.grid.optical_frequency[np.argmax(spectrum)]
     assert peak == pytest.approx(offset, abs=1e-6 * FS / n)
@@ -64,7 +63,7 @@ def test_cw_laser_offset_is_blue_for_positive_values(offset_bins, power):
 def test_cw_phase_noise_variance_follows_the_linewidth(linewidth, seed):
     n = 2 ** 16
     cfg = CWLaserConfig(power=1e-3, linewidth=linewidth)
-    y = CWLaser(cfg, FREQUENCY)(electrical(0.0, n=n), context(seed, n))
+    y = CWLaser(cfg, FREQUENCY, rng_role="tx_laser_phase")(electrical(0.0, n=n), context(seed, n))
     steps = np.angle(y.samples[0, 1:] * np.conj(y.samples[0, :-1]))
     assert np.var(steps) == pytest.approx(2 * np.pi * linewidth / FS, rel=0.05)
 
@@ -74,17 +73,17 @@ def test_cw_phase_noise_variance_follows_the_linewidth(linewidth, seed):
 def test_cw_noise_is_reproducible_per_channel_and_role(channel_id, seed):
     cfg = CWLaserConfig(linewidth=1e6)
     x = electrical(0.0, channel_id=channel_id, n=512)
-    a = CWLaser(cfg, FREQUENCY)(x, context(seed, 512)).samples
-    b = CWLaser(cfg, FREQUENCY)(x, context(seed, 512)).samples
+    a = CWLaser(cfg, FREQUENCY, rng_role="tx_laser_phase")(x, context(seed, 512)).samples
+    b = CWLaser(cfg, FREQUENCY, rng_role="tx_laser_phase")(x, context(seed, 512)).samples
     lo = CWLaser(cfg, FREQUENCY, rng_role="lo_laser_phase")(x, context(seed, 512)).samples
-    other = CWLaser(cfg, FREQUENCY)(electrical(0.0, channel_id=channel_id + 1, n=512),
+    other = CWLaser(cfg, FREQUENCY, rng_role="tx_laser_phase")(electrical(0.0, channel_id=channel_id + 1, n=512),
                                     context(seed, 512)).samples
     assert np.array_equal(a, b)
     assert not np.allclose(a, lo)
     assert not np.allclose(a, other)
 
 
-@pytest.mark.parametrize("cls_kwargs", [{}, {"rng_role": "lo_laser_phase"}])
+@pytest.mark.parametrize("cls_kwargs", [{"rng_role": "tx_laser_phase"}, {"rng_role": "lo_laser_phase"}])
 @pytest.mark.parametrize("n", [64, 512])
 def test_cw_laser_needs_the_channel(cls_kwargs, n):
     with pytest.raises(SignalError, match="channel_id"):
@@ -144,7 +143,7 @@ def test_dml_power_follows_the_drive(bias, modulation):
 @pytest.mark.parametrize("seed", [1, 2])
 @pytest.mark.parametrize("bias", [1.5, 2.5])
 def test_dml_noise_is_reproducible_and_needs_the_channel(seed, bias):
-    dml = DirectModulatedLaser(laser_config(), FREQUENCY, bias, 0.5, max_step=1e-12)
+    dml = DirectModulatedLaser(laser_config(), FREQUENCY, bias, 0.5, max_step=1e-12, noise=True)
     a = dml(electrical(0.0, n=128), context(seed, 128)).samples
     b = dml(electrical(0.0, n=128), context(seed, 128)).samples
     assert np.array_equal(a, b)
