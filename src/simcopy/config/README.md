@@ -3,15 +3,15 @@
 ## Variáveis declaradas e derivadas
 
 As variáveis de configuração podem ser declaradas ou derivadas. A diferença entre elas está em quem fornece o valor, no nosso caso, o usuário ou o código.
-Variáveis declaradas são escritas pelo usuário no arquivo de configuração, ou assumem o valor padrão da classe. Ficam em 'system.py' e 'simulation.py', e podem ser de dois tipos:
+Variáveis declaradas são escritas pelo usuário no arquivo de configuração, ou assumem o valor padrão da classe. Ficam em 'components.py', 'channel.py', 'link.py', 'system.py' e 'simulation.py', e podem ser de dois tipos:
 - não-aninhadas: valor simples, como o espaçamento entre canais, a taxa de símbolos ou o comprimento da fibra,
 - aninhadas: uma configuração dentro de outra, com suas próprias variáveis, como o transmissor e o receptor dentro do canal, ou o laser dentro do transmissor.
 Uma variável aninhada continua sendo declarada. O rolloff, por exemplo, está dentro do transmissor, mas quem escreve o seu valor é o usuário. Aninhar diz onde a variável está, e não de onde vem o seu valor.
 Variáveis derivadas são calculadas pelo código a partir de outras variáveis, e o usuário nunca as escreve. Também podem ser de dois tipos:
 - intraclasse: dependem só da própria classe e das configurações aninhadas nela. Por exemplo, o comprimento de onda central, a frequência de cada canal.
 - interclasse: dependem de classes diferentes, geralmente do sistema e da simulação ao mesmo tempo. Por exemplo, as amostras por símbolo, que dependem da taxa de amostragem e da taxa de símbolos do canal, e o β₂ da fibra, que depende da frequência central do sistema.
-As derivadas interclasse ficam em 'resolve.py'. Se ficassem em 'system.py', o sistema precisaria conhecer todos os parâmetros da simulação, e vice-versa. Além disso, como as classes guardam só o que foi declarado, quando uma variável muda (o comprimento da fibra numa varredura, por exemplo) as derivadas são recalculadas, e nenhuma fica desatualizada.
-A única exceção é a taxa de amostragem: ela é interclasse, pois depende da taxa de símbolos do primeiro canal e das amostras por símbolo, mas é calculada em 'io.py' e guardada na configuração da simulação.
+As derivadas interclasse ficam em 'resolve.py'. Se ficassem nas classes do sistema, o sistema precisaria conhecer todos os parâmetros da simulação, e vice-versa. Além disso, como as classes guardam só o que foi declarado, quando uma variável muda (o comprimento da fibra numa varredura, por exemplo) as derivadas são recalculadas, e nenhuma fica desatualizada.
+A única exceção é a taxa de amostragem: ela é interclasse, pois depende das taxas de símbolos dos canais e das amostras por símbolo, mas é calculada em 'io.py' e guardada na configuração da simulação. As amostras por símbolo do arquivo valem para o canal mais rápido, e o número de símbolos para o canal mais lento; os outros canais ficam com mais amostras por símbolo ou com mais símbolos, e a ordem dos canais não muda nada.
 
 ## io.py
 
@@ -69,6 +69,8 @@ O carregamento de configurações ocorre da seguinte forma:
 - carrega as configurações do sistema (frequência central, espaçamento, mux),
 - carrega as configurações da simulação.
 Carregamos de forma crescente, assim as camadas superiores da simulação já sabem exatamente o que esperar das camadas inferiores, pois o sistema precisa receber os canais e o enlace já prontos, e a simulação precisa da taxa de símbolos dos canais.
+Cada valor padrão está escrito num lugar só: na classe da configuração. 'io.py' passa à classe só as chaves que estão no arquivo (`_pick`), e o que falta fica com o padrão da classe. Um arquivo mínimo, só com o que é obrigatório, dá as mesmas configurações que as classes criadas sem argumentos. A única conversão é a da PMD, que o arquivo dá em ps/√km e a classe guarda em s/√m (`core.units.pmd_ps_sqrt_km_to_si`).
+Uma chave desconhecida é recusada em vez de descartada, em todos os níveis do canal, IMDD e coerente: `rolof: 0.3` dá erro, e não deixa o rolloff padrão valer em silêncio.
 As combinações entre variáveis são verificadas depois, em 'validation/rules.py'.
 
 ## simulation.py
@@ -77,39 +79,67 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - 'Seed' da raiz
 - Margem da banda
 - Presença (ou não) do ruído
-- Configurações da SSFM (Cálculo da propagação da luz na fibra)
+- Cálculo (ou não) da MI e da GMI nos canais coerentes ('mutual_information')
+- Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
+- Precisão do campo na fibra ('precision'): "double" (padrão, complex128) ou "single" (complex64, mais rápida; ver 'kernels/README.md', seção ssfm.py)
+- Onde roda a fibra ('device'): "cpu" (padrão) ou "gpu", que pede o CuPy (`pip install -e ".[gpu]"`) e uma GPU NVIDIA
+- Canais medidos ('measured_channels'): os índices dos canais que são recebidos e medidos, por exemplo `[2]`; sem a chave, todos. Os outros canais continuam a ser transmitidos e a passar pela fibra
+- Threads ('threads'): quantos estágios independentes rodam ao mesmo tempo, como os receptores dos canais; sem a chave, uma por núcleo, e 1 roda em sequência. O resultado não muda (ver 'pipelines/README.md')
 - Margem da banda se simulação
 
 Obs: a taxa de amostragem e a janela de simulação são a exceção, pois são as únicas variáveis de simulação derivadas. Isso foi uma escolha de projeto, pois assim a realização da simulação fica mais automática.
 
-## system.py
+## Classes do sistema
 
-Declaração das configurações do sistema que dependem só da própria classe. 
-As configurações ocorrem em cascata. Aqui configuramos o sistema que será simulado, que embarca todo o resto das configurações, seguindo o diagrama denotado acima.
+Declaração das configurações do sistema que dependem só da própria classe.
+As configurações ocorrem em cascata: o sistema embarca os canais e o enlace, o canal embarca o transmissor e o receptor, e estes embarcam os componentes. As classes ficam em quatro arquivos, um por assunto, e são só classes de dados.
 
-Configurações de sistema:
-- Frequência central
-- Espaçamento entre canais
-- Configurações do multiplexador
+### components.py
 
-Configurações derivadas do sistema:
-- Configurações do canal
-- Configurações da fibra
+Configurações dos componentes:
+- lasers: `CWLaserConfig` (onda contínua) e `RateEquationLaserConfig` (modulação direta, pelas equações de taxa),
+- moduladores: `MZMConfig` (IMDD, com `vpi` e `vbias`), `IQMZMConfig` (cada MZM do modulador IQ, sempre no nulo) e `IQImpairments`,
+- fotodiodo (`PhotodiodeConfig`) e ADC (`ADCConfig`),
+- divisor e combinador de feixe por polarização (`PolarizationBeamConfig`, com ângulo, razão de extinção e perda de inserção), nas chaves `pbs` do receptor e `pbc` do transmissor coerentes. O padrão é ideal,
+- filtros: `ElectricalFilterConfig` (driver do IMDD) e `OpticalFilterConfig` (demux e mux). O filtro elétrico é sempre de Bessel,
+- DSP do receptor coerente (`DSPConfig`).
+
+### channel.py
 
 Configurações de canal:
-- Tipo: IMDD/DCS
-- Formatos de modulação
-- Polarização
-- Taxa de símbolos
-- Potência de lançamento
-- Índice do canal
-- 'Seed' da sequência de bits
+- tipo: IMDD (`IMDDChannel`) ou DCS (`CoherentChannel`),
+- formatos de modulação (`Modulation`, `IMDD_FORMATS` e `DCS_FORMATS`),
+- polarização (`Pol`),
+- taxa de símbolos,
+- potência de lançamento,
+- índice do canal,
+- 'seed' da sequência de bits.
 
-Configurações derivadas do canal:
--  Configurações do transmissor
--  Configurações do receptor
+Dentro do canal ficam o transmissor (`IMDDTransmitter`, com modulação direta ou externa, e `CoherentTransmitter`) e o receptor (`IMDDReceiver` e `CoherentReceiver`), que embarcam os componentes.
 
-As configurações de componentes são derivadas a partir das configurações derivadas do canal, denotadas acima.
+### link.py
+
+Configurações do enlace: fibra (`FiberConfig`) e birrefringência (`BirefringenceConfig`), amplificador (`AmplifierConfig`), vão (`SpanConfig`, uma fibra e o amplificador depois dela), enlace (`LinkConfig`, os vãos e o booster) e multiplexador (`MuxConfig`).
+
+### system.py
+
+Configurações de sistema (`SystemConfig`):
+- frequência central,
+- espaçamento entre canais,
+- configurações do multiplexador,
+- canais e enlace.
+
+O 'system.py' reexporta as classes dos outros três arquivos, para que os imports antigos (`from simcopy.config.system import ...`) continuem valendo por um tempo. O código do simcopy já importa de cada arquivo.
+O `ConfigError` fica em 'errors.py', que não importa nada, para que os quatro arquivos possam usá-lo sem import circular. O 'system.py' também o reexporta.
+
+## levels.py
+
+Tudo nas classes de configuração chega pelo arquivo, mas nem tudo convém à interface. Cada campo leva um nível em `metadata["nivel"]`, dado pelas funções `basic`, `advanced` e `development`, que fazem o mesmo que `field` e guardam o nível:
+- básico: o que muda em todo cenário, como a potência, a taxa de símbolos, o formato, o comprimento da fibra, o ganho e a figura de ruído do amplificador,
+- avançado: o modelo de cada componente, como o rolloff, a banda e a ordem dos filtros, os desequilíbrios IQ, o oscilador local e as iterações do DSP,
+- desenvolvimento: só pelo arquivo, como o DSP com os símbolos conhecidos, a pré-distorção, a separação por Stokes, as chaves de ruído e os passos do SSFM.
+
+Nada é apagado: o arquivo aceita os três níveis. `level(classe, campo)` devolve o nível de um campo, e `fields_up_to(classe, nível)` os campos que a interface mostra até aquele nível, na ordem da classe. Os campos que guardam outra configuração (o transmissor dentro do canal, por exemplo) também têm nível, o da seção que a interface abre. O `driver = None` do IMDD (NRZ sem filtro) não tem nível próprio: o campo é avançado, e o `None` só vem pelo arquivo.
 
 ## resolve.py
 

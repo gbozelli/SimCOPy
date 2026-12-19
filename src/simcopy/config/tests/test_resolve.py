@@ -3,8 +3,10 @@ from types import SimpleNamespace
 import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve, resolve_fiber, resolve_rate_equation_laser, edge_guard_symbols
-from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                                   CoherentChannel, RateEquationLaserConfig)
+from simcopy.config.channel import CoherentChannel, Pol
+from simcopy.config.components import RateEquationLaserConfig
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig
+from simcopy.config.system import SystemConfig
 from simcopy.config.simulation import SimulationConfig
 from simcopy.core.units import C_LIGHT, beta2_from_dispersion, beta3_from_dispersion, gamma_from_n2
 
@@ -12,7 +14,8 @@ EXAMPLES = Path(__file__).parents[4] / "examples"
 
 
 def _sys(*symbol_rates, center_frequency=193.7e12, length=80e3):
-    chans = tuple(CoherentChannel(index=i, symbol_rate=r, seed=i) for i, r in enumerate(symbol_rates))
+    chans = tuple(CoherentChannel(index=i, symbol_rate=r, seed=i, pol=Pol.SP)
+                  for i, r in enumerate(symbol_rates))
     return SystemConfig(channels=chans, link=LinkConfig(spans=(SpanConfig(FiberConfig(length)),)),
                         center_frequency=center_frequency)
 
