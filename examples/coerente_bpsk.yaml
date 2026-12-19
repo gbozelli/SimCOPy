@@ -2,7 +2,7 @@
 # graus + deteccao balanceada (notebook 08; aula: "inicialmente BPSK").
 # Rodar:  simcopy run examples/coerente_bpsk.yaml -o resultados/bpsk
 #         simcopy sweep examples/coerente_bpsk.yaml --param channels[0].launch_power --range 20e-9 100e-9 20e-9
-# Unidades do SI (W, Hz, m, s). Guia: memory/docs/sistema_coerente.md.
+# Unidades do SI (W, Hz, m, s).
 
 system:
   center_wavelength: 1550.0e-9

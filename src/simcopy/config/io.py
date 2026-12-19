@@ -3,16 +3,16 @@ from __future__ import annotations
 import json
 from typing import Any
 import yaml
-from ..core.units import C_LIGHT, dbm_to_w
-from .system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                     BirefringenceConfig, AmplifierConfig, CoherentChannel,
-                     IMDDChannel, CoherentTransmitter, CoherentReceiver, DSPConfig,
-                     IMDDTransmitter, IMDDReceiver, DirectModulation,
-                     ExternalModulation, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
-                     PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
-                     ElectricalFilterConfig, OpticalFilterConfig, MuxConfig, Pol,
-                     DCS_FORMATS, IMDD_FORMATS,
-                     ConfigError)
+from ..core.units import C_LIGHT, dbm_to_w, pmd_ps_sqrt_km_to_si
+from .channel import (CoherentChannel, IMDDChannel, CoherentTransmitter, CoherentReceiver,
+                      IMDDTransmitter, IMDDReceiver, DirectModulation, ExternalModulation, Pol,
+                      DCS_FORMATS, IMDD_FORMATS)
+from .components import (DSPConfig, CWLaserConfig, MZMConfig, IQMZMConfig, IQImpairments,
+                         PhotodiodeConfig, ADCConfig, RateEquationLaserConfig,
+                         ElectricalFilterConfig, OpticalFilterConfig, PolarizationBeamConfig)
+from .link import (LinkConfig, SpanConfig, FiberConfig, BirefringenceConfig, AmplifierConfig,
+                   MuxConfig)
+from .system import SystemConfig, ConfigError
 from .simulation import SimulationConfig
 
 _INT_KEYS = {"index", "seed", "s21_order", "filter_order", "samples_per_symbol",
@@ -42,6 +42,11 @@ def _only(d: dict, allowed: set, where: str) -> dict:
         raise ConfigError(f"{where}: chave(s) desconhecida(s) {extra}.\n"
                           f"  Chaves aceitas: {sorted(allowed)}.")
     return d
+
+def _pick(d: dict, keys) -> dict:
+    """Só as chaves de `keys` que estão no arquivo. O que falta fica com o padrão da classe, que
+    é o único lugar onde ele está escrito."""
+    return {k: d[k] for k in keys if k in d}
 
 def _required(d: dict, key: str, where: str):
     if key not in d:
@@ -106,19 +111,22 @@ def _optical_filter(d, where: str):
 def _amp(d: dict, where: str) -> AmplifierConfig:
     _only(d, {"mode", "gain_db", "output_power", "output_power_dbm", "noise_figure_db",
               "saturation_power", "saturation_power_dbm"}, where)
-    kw = {k: d[k] for k in ("mode", "gain_db", "noise_figure_db") if k in d}
+    kw = _pick(d, ("mode", "gain_db", "noise_figure_db"))
     for key in ("output_power", "saturation_power"):
         if _power(d, key) is not None:
             kw[key] = _power(d, key)
-    return AmplifierConfig(**kw)
+    try:
+        return AmplifierConfig(**kw)
+    except ConfigError as e:
+        raise ConfigError(f"{where}: {e}") from None
 
 def _frontend(fe: dict, where: str):
     """Variante do transmissor IMDD. O padrão é o IMDDTransmitter (mod. externa)."""
     scheme = fe.get("scheme", "external")
     if scheme == "external":
         _only(fe, {"scheme", "laser", "mzm", "drive_amplitude"}, where)
-        kw = {"drive_amplitude": fe["drive_amplitude"]} if "drive_amplitude" in fe else {}
-        return ExternalModulation(laser=_laser(fe.get("laser")), mzm=_mzm(fe.get("mzm")), **kw)
+        return ExternalModulation(laser=_laser(fe.get("laser")), mzm=_mzm(fe.get("mzm")),
+                                  **_pick(fe, ("drive_amplitude",)))
     if scheme == "direct":
         _only(fe, {"scheme", "laser", "bias_ratio", "modulation_ratio"}, where)
         return DirectModulation(
@@ -140,28 +148,35 @@ def _mux(d) -> MuxConfig:
     if not d:
         return MuxConfig()
     _only(d, {"insertion_loss_db", "optical_filter"}, "system.mux")
-    kw = {"insertion_loss_db": d["insertion_loss_db"]} if "insertion_loss_db" in d else {}
     return MuxConfig(optical_filter=_optical_filter(d.get("optical_filter"),
-                                                    "system.mux.optical_filter"), **kw)
+                                                    "system.mux.optical_filter"),
+                     **_pick(d, ("insertion_loss_db",)))
 
-def _coherent(channel: dict) -> CoherentChannel: 
+_COHERENT_TX = ("rolloff", "drive_depth", "predistortion", "pulse")
+_COHERENT_RX = ("lo_source", "lo_frequency_offset", "optical_bandwidth", "optical_filter_order")
+
+def _coherent(channel: dict) -> CoherentChannel:
     tx, rx = channel.get("tx") or {}, channel.get("rx") or {}
+    where = f"canal {channel.get('index')}"
+    _only(tx, {"laser", "mzm", "iq", "pbc", *_COHERENT_TX}, f"{where}: tx")
+    _only(rx, {"lo", "dsp", "photodiode", "adc", "pbs", *_COHERENT_RX}, f"{where}: rx")
+    pol = {"pol": Pol[channel["pol"]]} if "pol" in channel else {}
     return CoherentChannel(
         index=channel["index"], symbol_rate=channel["symbol_rate"], seed=channel["seed"],
-        modulation=DCS_FORMATS[channel["modulation"]], pol=Pol[channel.get("pol", "DP")],
-        launch_power=_power(channel, "launch_power"),
+        modulation=DCS_FORMATS[channel["modulation"]], launch_power=_power(channel, "launch_power"),
+        **pol,
 
-        tx=CoherentTransmitter(laser=_laser(tx.get("laser")), mzm=_iq_mzm(tx.get("mzm"), f"canal {channel.get('index')}: tx.mzm"),
+        tx=CoherentTransmitter(laser=_laser(tx.get("laser")),
+                               mzm=_iq_mzm(tx.get("mzm"), f"{where}: tx.mzm"),
                                iq=IQImpairments(**(tx.get("iq") or {})),
-                               **{k: tx[k] for k in ("rolloff", "drive_depth", "predistortion",
-                                                     "pulse") if k in tx}),
+                               pbc=PolarizationBeamConfig(**(tx.get("pbc") or {})),
+                               **_pick(tx, _COHERENT_TX)),
 
         rx=CoherentReceiver(lo=_laser(rx.get("lo")),
-                            **{k: rx[k] for k in ("lo_source", "lo_frequency_offset",
-                                                  "optical_bandwidth", "optical_filter_order")
-                               if k in rx},
-                            dsp=_dsp(rx["dsp"], f"canal {channel.get('index')}: rx.dsp") if "dsp" in rx else None,
-                            photodiode=_pd(rx.get("photodiode")), adc=_adc(rx.get("adc"))))
+                            dsp=_dsp(rx["dsp"], f"{where}: rx.dsp") if "dsp" in rx else None,
+                            photodiode=_pd(rx.get("photodiode")), adc=_adc(rx.get("adc")),
+                            pbs=PolarizationBeamConfig(**(rx.get("pbs") or {})),
+                            **_pick(rx, _COHERENT_RX)))
 
 def _imdd(channel: dict) -> IMDDChannel:
     tx, rx = channel.get("tx") or {}, channel.get("rx") or {}
@@ -172,37 +187,37 @@ def _imdd(channel: dict) -> IMDDChannel:
     if "pol" in channel and channel["pol"] != "SP":
         raise ConfigError(f"Canal {channel['index']}: 'pol' nao se aplica.\n"
                           f"  Causa: channel.kind = IMDD, que e sempre SP.")
-    kw = {"rolloff": tx["rolloff"]} if "rolloff" in tx else {}
     _only(rx, {"photodiode", "adc", "optical_filter"}, f"canal {channel.get('index')}: rx")
     return IMDDChannel(index=channel["index"], symbol_rate=channel["symbol_rate"],
                        seed=channel["seed"],
                        modulation=IMDD_FORMATS[channel["modulation"]],
                        launch_power=_power(channel, "launch_power"),
                        tx=IMDDTransmitter(frontend=frontend, driver=_driver(tx.get("driver")),
-                                          **kw),
+                                          **_pick(tx, ("rolloff",))),
                        rx=IMDDReceiver(photodiode=_pd(rx.get("photodiode")),
                                        adc=_adc(rx.get("adc")),
                                        optical_filter=_optical_filter(
                                            rx.get("optical_filter"),
                                            f"canal {channel.get('index')}: rx.optical_filter")))
 
-def _center_frequency(s: dict) -> float:
+def _center_frequency(s: dict) -> dict:
     """
     Aceita center_frequency e/ou center_wavelength.
     Aceita os dois só se ambos forem coerentes.
     Ambos precisam respeitar a relação c = lambda * f
+    Sem nenhum dos dois, fica o padrão de SystemConfig.
     """
     f, lam = s.get("center_frequency"), s.get("center_wavelength")
     if f is None and lam is None:
-        return 193.7e12
+        return {}
     if f is not None and lam is not None:
         if abs(C_LIGHT / f - lam) / lam > 1e-6:
             raise ConfigError(
                 f"center_frequency = {f/1e12:.4f} THz e center_wavelength = "
                 f"{lam*1e9:.3f} nm nao sao coerentes: c/f = {C_LIGHT/f*1e9:.3f} nm.\n"
                 f"  Informe apenas um dos dois; o outro e derivado.")
-        return f
-    return f if f is not None else C_LIGHT / lam
+        return {"center_frequency": f}
+    return {"center_frequency": f if f is not None else C_LIGHT / lam}
 
 def _read(path) -> dict:
     with open(path, encoding="utf-8") as fh:
@@ -235,10 +250,9 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         b = f.pop("birefringence", {}) or {}
         _only(b, {"pmd_coefficient_ps_sqrt_km", "correlation_length", "enabled"},
               f"{where}.fiber.birefringence")
-        bir = BirefringenceConfig(
-            pmd_coefficient=b.get("pmd_coefficient_ps_sqrt_km", 0.1) * 1e-12 / 31.62,
-            correlation_length=b.get("correlation_length", 50.0),
-            **({"enabled": b["enabled"]} if "enabled" in b else {}))
+        pmd = ({"pmd_coefficient": pmd_ps_sqrt_km_to_si(b["pmd_coefficient_ps_sqrt_km"])}
+               if "pmd_coefficient_ps_sqrt_km" in b else {})
+        bir = BirefringenceConfig(**pmd, **_pick(b, ("correlation_length", "enabled")))
         # amplificador
         amp = _amp(sp["amplifier"], f"{where}.amplifier") if sp.get("amplifier") else None
         spans.append(SpanConfig(fiber=FiberConfig(birefringence=bir, **f), amplifier=amp))
@@ -248,18 +262,15 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
     # carregamento do sistema
     system = SystemConfig(channels=tuple(chans),
                           link=LinkConfig(spans=tuple(spans), booster=booster),
-                          center_frequency=_center_frequency(s),
-                          channel_spacing=s.get("channel_spacing", 75e9),
-                          mux=_mux(s.get("mux")))
+                          mux=_mux(s.get("mux")), **_center_frequency(s),
+                          **_pick(s, ("channel_spacing",)))
     
     # carregamento da simulação
     simulation = SimulationConfig.from_channels(
         symbol_rates=[c.symbol_rate for c in chans],
         samples_per_symbol=sim["samples_per_symbol"], n_symbols=sim["n_symbols"],
-        root_seed=sim.get("root_seed", 0),
-        force_power_of_two=sim.get("force_power_of_two", True),
-        ssfm_max_step=sim.get("ssfm_max_step", 5e3),
-        ssfm_max_phase_change_deg=sim.get("ssfm_max_phase_change_deg", 0.5),
-        **{k: sim[k] for k in ("shot_noise", "thermal_noise", "broadening_margin",
-                               "ssfm_local_error") if k in sim})
+        **_pick(sim, ("root_seed", "force_power_of_two", "ssfm_max_step",
+                      "ssfm_max_phase_change_deg", "ssfm_local_error", "broadening_margin",
+                      "shot_noise", "thermal_noise", "mutual_information", "precision",
+                      "device", "measured_channels", "threads")))
     return system, simulation

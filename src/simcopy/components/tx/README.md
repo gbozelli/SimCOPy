@@ -1,19 +1,23 @@
 # Components - TX
 
-Blocos do transmissor, na ordem do sinal. O IMDD vai da fonte de bits ao acionamento IMDD e daí ao laser de modulação direta ou ao modulador externo. O coerente vai da fonte de bits ao acionamento IQ, ao laser de onda contínua e ao modulador IQ. Nos dois, o controle da potência de lançamento ('optical/power.py') fecha o transmissor.
+Blocos do transmissor, na ordem do sinal. O IMDD vai da fonte de bits ao mapeador, ao acionamento IMDD e daí ao laser de modulação direta ou ao modulador externo. O coerente vai da fonte de bits ao mapeador, ao acionamento IQ, ao laser de onda contínua e ao modulador IQ. Nos dois, o controle da potência de lançamento ('optical/power.py') fecha o transmissor.
 
 ## bits_source.py
 
 Bits equiprováveis, sorteados só pela semente do canal, como a semente de cada canal no VPI [5, 7]. A semente geral da simulação não muda os bits, só os ruídos, então duas simulações com ruídos diferentes transmitem os mesmos dados. Com duas polarizações, os bits são divididos meio a meio, uma linha por polarização. A entrada do bloco é ignorada, porque a fonte é o começo da cadeia.
 
+## mapper.py
+
+Bits para símbolos, um sinal digital com uma amostra por símbolo. No IMDD, os símbolos são os níveis entre 0 e 1: no OOK cada bit é um nível (0 ou 1), e no PAM4 cada par de bits escolhe um de quatro níveis igualmente espaçados, pelo código de Gray (00, 01, 11, 10, do mais baixo ao mais alto), então níveis vizinhos diferem em um bit só. No coerente, são os pontos da constelação ('kernels/common/mapping.py'). Os símbolos ficam guardados no resultado, e o receptor com os símbolos conhecidos e o casamento do receptor cego os usam como referência, sem mapear os bits de novo.
+
 ## imdd_driver.py
 
-Sinal elétrico do IMDD, com valores entre 0 e 1. No OOK cada bit é um nível (0 ou 1). No PAM4 cada par de bits escolhe um de quatro níveis igualmente espaçados, pelo código de Gray (00, 01, 11, 10, do mais baixo ao mais alto), então níveis vizinhos diferem em um bit só. Cada nível é repetido pelo número de amostras por símbolo, formando o NRZ, e se a janela tem amostras sobrando, o último nível é mantido até o fim.
+Sinal elétrico do IMDD, com valores entre 0 e 1, a partir dos níveis do mapeador. Cada nível é repetido pelo número de amostras por símbolo, formando o NRZ, e se a janela tem amostras sobrando, o último nível é mantido até o fim.
 Com o filtro elétrico ligado, o NRZ passa por um passa-baixas com −3 dB em uma fração da taxa de símbolos. Sem o filtro, sai o NRZ ideal, como no notebook 07 [5]. Só aceita uma polarização.
 
 ## iq_driver.py
 
-Sinal elétrico do coerente, I + iQ, uma linha por polarização. Os bits viram símbolos da constelação ('kernels/mapping.py') e cada símbolo vira um pulso de Nyquist [6, 9]:
+Sinal elétrico do coerente, I + iQ, uma linha por polarização. Cada símbolo do mapeador vira um pulso de Nyquist [6, 9]:
 - cosseno levantado, como o conversor digital-analógico do código do professor [8], com o sinal valendo o símbolo no centro de cada intervalo,
 - raiz do cosseno levantado, como no VPI [7], que só fecha o critério de Nyquist depois do filtro casado no receptor.
 
