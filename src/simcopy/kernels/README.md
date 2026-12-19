@@ -289,7 +289,7 @@ A constante de propagação β(ω) tem o termo (β3/6)·(Δω)³, com Δω a fre
 
 ##### Precisão simples
 
-Com `precision = "single"`, o campo, os operadores lineares e a rotação da PMD ficam em complex64, e a FFT é a do scipy. A do numpy aceita complex64, mas calcula em precisão dupla e devolve em simples, sem ganho de tempo. Com o campo (2, 2^19), uma FFT e uma inversa caem de 58 para 33 ms, e a parte não linear de 25 para 18 ms. Em precisão dupla nada muda, e a FFT continua a do numpy, para o resultado ser o mesmo de antes.
+Com `precision = "single"`, o campo, os operadores lineares e a rotação da PMD ficam em complex64, e a FFT é a do scipy ('core/fft.py'). A do numpy aceita complex64, mas calcula em precisão dupla e devolve em simples, sem ganho de tempo. Com o campo (2, 2^19), uma FFT e uma inversa caem de 58 para 33 ms, e a parte não linear de 25 para 18 ms. Em precisão dupla nada muda, e a FFT continua a do numpy, para o resultado ser o mesmo de antes.
 
 O erro de arredondamento da precisão simples (cerca de 10⁻⁷ por operação) se acumula a cada passo. Com o critério da fase, o desvio do campo em relação à precisão dupla fica entre 10⁻⁶ e 10⁻⁴, de 4 a 1000 vezes abaixo do que muda ao cortar a fase máxima por passo pela metade. A energia, sem perdas, deriva cerca de 10⁻⁷ por passo (3·10⁻⁴ em alguns milhares de passos). Com o método do erro local, a estimativa do erro de cada passo chega ao nível do arredondamento, e o desvio fica perto de 4·10⁻⁴ mesmo com tolerância de 10⁻⁵: a precisão simples não combina com tolerâncias abaixo de ~10⁻³.
 
@@ -304,6 +304,21 @@ Com `device = "gpu"`, o laço do SSFM roda no CuPy ('core/device.py'): o campo e
 Numa GeForce GTX 1650, com o campo (2, 2²²) do 400ZR completo e 125 km a 0 dBm, a fibra leva 56,6 s no processador em precisão dupla, 37,0 s em simples, 5,3 s na GPU em dupla e 1,6 s na GPU em simples. As GeForce fazem contas em precisão dupla a 1/32 da velocidade da simples, mas o SSFM é limitado pela memória, e a dupla na GPU fica só 3 vezes mais lenta que a simples.
 
 Na GPU em precisão dupla, o campo fica a 10⁻¹³ do calculado no processador. Em simples, valem os mesmos cuidados da seção anterior: a FFT da placa arredonda diferente da do processador, e uma mudança na sequência de passos leva o desvio para perto do erro do passo (num caso de 125 km a 30 mW, 0,015 contra 0,023 ao cortar a fase máxima pela metade).
+
+##### FFT no processador
+
+Com o campo (2, N), a FFT de cada polarização é independente. Com `threads` > 1, as duas vão em threads separadas ('core/fft.py'), e o resultado não muda, bit a bit: cada linha passa pela mesma FFT. A FFT do numpy (pocketfft) usa um núcleo só, e o parâmetro `workers` da FFT do scipy não deu ganho nesta máquina. O ganho das threads é pequeno porque, com 2²² amostras, a FFT é limitada pela memória, e não pelas contas.
+
+Com `fft = "mkl"`, a FFT é a do Intel MKL [27], pelo pacote mkl_fft (opcional, `pip install -e ".[mkl]"`), que usa os núcleos por conta própria. O resultado muda no arredondamento: depois de 125 km, o campo fica a 7·10⁻¹⁴ do calculado com o numpy em precisão dupla. Como na precisão simples, quando o passo cai perto da fronteira entre dois, a sequência de passos pode mudar, e com PMD o sorteio também. Por isso o padrão continua "numpy". A FFTW também foi medida (pyFFTW): com o planejamento FFTW_MEASURE e 4 threads, ela fica de 1,5 a 2 vezes mais rápida que o MKL, mas o plano de cada tamanho leva de 20 a 40 s, e a licença da FFTW é a GPL, que não combina com a MIT do projeto.
+
+Num Core i5-11300H (4 núcleos), com o campo (2, 2²²), 125 km e 10 dBm, a fibra leva:
+
+| precisão | numpy, 1 thread | numpy, 2 threads | MKL |
+|---|---|---|---|
+| dupla | 300 s | 263 s | 225 s |
+| simples | 184 s | 151 s | 130 s |
+
+Os tempos foram medidos com outra simulação rodando ao mesmo tempo, e servem para comparar as colunas. Uma FFT e uma inversa sozinhas, com o campo (2, 2²²), levam 528 ms no numpy, 454 ms com duas threads e 297 ms no MKL, em precisão dupla, e 347, 202 e 131 ms em simples. O resto do passo (a parte não linear e os produtos pelos operadores) não muda, e o ganho na fibra é menor que o da FFT.
 
 #### birefringence.py
 
@@ -749,3 +764,5 @@ O ruído real não é gaussiano (desbalanço IQ, vazamento de portadora, não li
 [25] T. Pfau, S. Hoffmann, R. Noé, "Hardware-efficient coherent digital receiver concept with feedforward carrier recovery for M-QAM constellations", J. Lightwave Technol. 27(8), 989–999 (2009).
 
 [26] S. K. Lam, A. Pitrou, S. Seibert, "Numba: a LLVM-based Python JIT compiler", Proc. Second Workshop on the LLVM Compiler Infrastructure in HPC (2015).
+
+[27] Intel, "Intel oneAPI Math Kernel Library (oneMKL) Developer Reference: Fourier Transform Functions". https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/current/fourier-transform-functions.html
