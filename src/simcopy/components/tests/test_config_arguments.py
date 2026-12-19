@@ -63,6 +63,10 @@ NEUTRAL = [
     (receiver_noise, "thermal", 0.0),
     (propagate, "rng", None),
     (propagate, "local_error", None),
+    (propagate, "precision", "double"),
+    (Fiber, "precision", "double"),
+    (propagate, "device", "cpu"),
+    (Fiber, "device", "cpu"),
     (Amplifier, "signal_band", None),
 ]
 

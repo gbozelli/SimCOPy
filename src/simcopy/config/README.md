@@ -81,6 +81,10 @@ Declaração de parâmetros globais da simulaçãoque dependem só da própria c
 - Presença (ou não) do ruído
 - Cálculo (ou não) da MI e da GMI nos canais coerentes ('mutual_information')
 - Configurações da SSFM (Cálculo da propagação da luz na fibra): passo máximo, fase não linear máxima por passo e, opcional, a tolerância do método do erro local ('ssfm_local_error'), que troca o critério da fase pelo do erro de cada passo
+- Precisão do campo na fibra ('precision'): "double" (padrão, complex128) ou "single" (complex64, mais rápida; ver 'kernels/README.md', seção ssfm.py)
+- Onde roda a fibra ('device'): "cpu" (padrão) ou "gpu", que pede o CuPy (`pip install -e ".[gpu]"`) e uma GPU NVIDIA
+- Canais medidos ('measured_channels'): os índices dos canais que são recebidos e medidos, por exemplo `[2]`; sem a chave, todos. Os outros canais continuam a ser transmitidos e a passar pela fibra
+- Threads ('threads'): quantos estágios independentes rodam ao mesmo tempo, como os receptores dos canais; sem a chave, uma por núcleo, e 1 roda em sequência. O resultado não muda (ver 'pipelines/README.md')
 - Margem da banda se simulação
 
 Obs: a taxa de amostragem e a janela de simulação são a exceção, pois são as únicas variáveis de simulação derivadas. Isso foi uma escolha de projeto, pois assim a realização da simulação fica mais automática.
@@ -127,6 +131,15 @@ Configurações de sistema (`SystemConfig`):
 
 O 'system.py' reexporta as classes dos outros três arquivos, para que os imports antigos (`from simcopy.config.system import ...`) continuem valendo por um tempo. O código do simcopy já importa de cada arquivo.
 O `ConfigError` fica em 'errors.py', que não importa nada, para que os quatro arquivos possam usá-lo sem import circular. O 'system.py' também o reexporta.
+
+## levels.py
+
+Tudo nas classes de configuração chega pelo arquivo, mas nem tudo convém à interface. Cada campo leva um nível em `metadata["nivel"]`, dado pelas funções `basic`, `advanced` e `development`, que fazem o mesmo que `field` e guardam o nível:
+- básico: o que muda em todo cenário, como a potência, a taxa de símbolos, o formato, o comprimento da fibra, o ganho e a figura de ruído do amplificador,
+- avançado: o modelo de cada componente, como o rolloff, a banda e a ordem dos filtros, os desequilíbrios IQ, o oscilador local e as iterações do DSP,
+- desenvolvimento: só pelo arquivo, como o DSP com os símbolos conhecidos, a pré-distorção, a separação por Stokes, as chaves de ruído e os passos do SSFM.
+
+Nada é apagado: o arquivo aceita os três níveis. `level(classe, campo)` devolve o nível de um campo, e `fields_up_to(classe, nível)` os campos que a interface mostra até aquele nível, na ordem da classe. Os campos que guardam outra configuração (o transmissor dentro do canal, por exemplo) também têm nível, o da seção que a interface abre. O `driver = None` do IMDD (NRZ sem filtro) não tem nível próprio: o campo é avançado, e o `None` só vem pelo arquivo.
 
 ## resolve.py
 
