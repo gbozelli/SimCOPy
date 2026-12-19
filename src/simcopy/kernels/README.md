@@ -52,6 +52,8 @@ O ruído de fase é um passeio aleatório: a cada amostra, a fase ganha um incre
 
 Então, num intervalo de amostragem dt, o incremento tem variância 2πΔν·dt. A fase inicial é sorteada uniforme entre 0 e 2π.
 
+Os sorteios são os do gerador, como antes. A soma dos incrementos e a exponencial são feitas amostra a amostra num laço compilado pelo Numba [26], sem os vetores intermediários do numpy, e o campo difere da conta com o numpy só no arredondamento (10⁻¹⁶).
+
 #### rate_equations.py
 
 As equações de taxa descrevem como a corrente injetada vira portadores (elétrons e lacunas) e os portadores viram fótons, num laser de um modo só [9]. Aqui elas estão em densidade, como no notebook do professor [10]:
@@ -204,6 +206,8 @@ A_t = \frac{1}{2}\left[t(v_I) + g_Q\,e^{i\theta}\,t(v_Q)\right]A_i
 ```
 
 O 1/2 vem da divisão e da recombinação no interferômetro externo, e o professor usa o mesmo fator. θ é a defasagem entre os braços, π/2 no modulador ideal. O sinal dela só precisa combinar com o receptor. g_Q é o ganho do braço Q em relação ao I, que representa o desbalanço entre os braços (1 sem desbalanço).
+
+Em push-pull, as fases dos braços são opostas, ±φ, e t = a_1·e^{iφ} + a_2·e^{−iφ} = (a_1 + a_2)·cos φ + i·(a_1 − a_2)·sen φ. No código, `iq_field` faz essa conta amostra a amostra num laço do Numba [26], com um seno e um cosseno por braço no lugar de duas exponenciais complexas e sem os vetores intermediários. O campo difere da conta com o numpy só no arredondamento (10⁻¹⁶).
 
 #### Pré-distorção
 
@@ -436,6 +440,8 @@ i(t) = h(t) * \left[R\,P(t) + n_s(t) + n_T(t)\right]
 
 A grade amostra ruído branco entre −f_s/2 e +f_s/2, com f_s a taxa de amostragem. A densidade usada no livro é a unilateral, que conta só as frequências positivas. Espalhada também nas negativas, ela vale metade (a bilateral). A variância por amostra é a densidade bilateral vezes f_s: q·I(t)·f_s no disparo, com a corrente de cada instante, e 2·k_B·T·F_n·f_s/R_L no térmico. Depois do filtro, sobra a densidade unilateral vezes Δf, como nas fórmulas acima.
 
+Os números gaussianos saem do gerador como antes, um por amostra. A variância, a raiz e o produto são feitos num laço do Numba [26], com as contas na mesma ordem do numpy, e o ruído sai igual, bit a bit.
+
 ### hybrid.py
 
 No receptor coerente, o sinal é misturado com um laser local, o oscilador local (LO), e o fotodetector mede o batimento entre os dois. Com um fotodetector só, o batimento vem misturado com as potências de cada um [9, Eq. 4.5.3]. No receptor balanceado, dois fotodetectores recebem combinações opostas [9, Eq. 10.2.4]:
@@ -459,6 +465,8 @@ A soma das quatro potências é a soma das potências de entrada, sem perda, e:
 ```
 
 Então a corrente em fase mais i vezes a em quadratura é R·A_s·conj(A_LO): o campo do sinal, com a fase medida em relação ao oscilador local. A conta vale para envoltórias e não depende da convenção da portadora. Um oscilador local deslocado para o azul faz a constelação girar no sentido positivo.
+
+No receptor coerente, as quatro correntes saem de `hybrid_photocurrents`: as saídas da híbrida e as potências são calculadas amostra a amostra num laço do Numba [26], sem guardar as quatro saídas ópticas. As correntes diferem das de `hybrid_90` seguida de `photocurrent` só no arredondamento (10⁻¹⁶).
 
 ### adc.py
 

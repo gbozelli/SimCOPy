@@ -58,3 +58,35 @@ def test_shot_flag_off(seed):
 def test_thermal_density_squared_is_4ktf_over_r(temperature):
     assert thermal_density(temperature, 50.0, 3.0)**2 == \
         pytest.approx(4 * K_BOLTZMANN * temperature * 3.0 / 50.0, rel=1e-12)
+
+
+
+def numpy_receiver_noise(current, sampling_rate, rng, *, shot, thermal=0.0):
+    current = np.asarray(current, dtype=float)
+    var = 0.5 * thermal ** 2 * sampling_rate * np.ones_like(current)
+    if shot:
+        var = var + Q_ELECTRON * np.maximum(current, 0.0) * sampling_rate
+    return np.sqrt(var) * rng.standard_normal(current.shape)
+
+
+@pytest.mark.parametrize("shape", [(1000,), (1, 1000), (2, 513)])
+@pytest.mark.parametrize("shot", [True, False])
+@pytest.mark.parametrize("thermal", [0.0, 20e-12])
+@pytest.mark.parametrize("fs", [256e9, 1e12])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_noise_is_the_numpy_formula_bit_for_bit(shape, shot, thermal, fs, seed):
+    current = np.random.default_rng(seed + 50).uniform(-1e-4, 2e-3, shape)
+    got = receiver_noise(current, fs, np.random.default_rng(seed), shot=shot, thermal=thermal)
+    expected = numpy_receiver_noise(current, fs, np.random.default_rng(seed), shot=shot,
+                                    thermal=thermal)
+    assert got.shape == shape
+    assert np.array_equal(got, expected)
+
+
+@pytest.mark.parametrize("shot", [True, False])
+@pytest.mark.parametrize("seed", [0, 3])
+def test_noise_uses_one_draw_per_sample(shot, seed):
+    a, b = np.random.default_rng(seed), np.random.default_rng(seed)
+    receiver_noise(np.full(100, 1e-3), 1e12, a, shot=shot, thermal=1e-11)
+    b.standard_normal(100)
+    assert a.standard_normal(5) == pytest.approx(b.standard_normal(5), abs=0)
