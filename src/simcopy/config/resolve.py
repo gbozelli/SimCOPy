@@ -3,19 +3,20 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-from ..core.grid import TimeGrid
-from ..core.signals import SignalGeometry
+from ..core.signal import SignalGeometry, TimeGrid, samples_per_symbol
 from ..core.units import (beta2_from_dispersion, beta3_from_dispersion, gamma_from_n2,
                           effective_length,
                           frequency_to_wavelength, db_per_m_to_np_per_m,
                           C_LIGHT, H_PLANCK, Q_ELECTRON)
-from .system import SystemConfig, FiberConfig, RateEquationLaserConfig
+from .components import RateEquationLaserConfig
+from .link import FiberConfig
+from .system import SystemConfig
 from .simulation import SimulationConfig
 
 @dataclass(frozen=True)
 class ResolvedChannel:
     index: int
-    f0: float
+    channel_offset: float             # desvio do canal em relação ao centro da banda [Hz]
     samples_per_symbol: int
     n_symbols: int
     geometry: SignalGeometry
@@ -110,12 +111,11 @@ def resolve(system: SystemConfig, simulation: SimulationConfig) -> Resolved:
 
     offs = system.channel_offsets()
     chans = []
-    for c, f0 in zip(system.channels, offs):
-        sps_f = fs / c.symbol_rate
-        sps = int(round(sps_f))
+    for c, offset in zip(system.channels, offs):
+        sps = samples_per_symbol(fs, c.symbol_rate)
         n_sym = n // sps                         # truncado
         chans.append(ResolvedChannel(
-            index=c.index, f0=f0, samples_per_symbol=sps, n_symbols=n_sym,
+            index=c.index, channel_offset=offset, samples_per_symbol=sps, n_symbols=n_sym,
             geometry=SignalGeometry(n_symbols=n_sym,
                                     bits_per_symbol=c.modulation.bits_per_symbol,
                                     samples_per_symbol=sps,

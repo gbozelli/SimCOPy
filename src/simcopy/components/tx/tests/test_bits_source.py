@@ -3,8 +3,7 @@ import pytest
 
 from simcopy.components.tx.bits_source import BitSource
 from simcopy.core.context import SimContext
-from simcopy.core.grid import TimeGrid
-from simcopy.core.signals import Bits, SignalGeometry
+from simcopy.core.signal import Bits, SignalGeometry, TimeGrid
 
 
 def geometry(n_symbols=4096, bits_per_symbol=2, n_pol=1):
