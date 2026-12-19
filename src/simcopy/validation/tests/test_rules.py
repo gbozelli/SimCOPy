@@ -4,20 +4,20 @@ import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
 from simcopy.config.simulation import SimulationConfig
-from simcopy.config.system import (SystemConfig, LinkConfig, SpanConfig, FiberConfig,
-                                   AmplifierConfig, CoherentChannel, CoherentTransmitter,
-                                   CoherentReceiver, DSPConfig, ADCConfig, MZMConfig,
-                                   IMDDChannel, IMDDTransmitter, ExternalModulation)
+from simcopy.config.channel import (CoherentChannel, CoherentTransmitter, CoherentReceiver, Pol,
+                                    IMDDChannel, IMDDReceiver)
+from simcopy.config.components import DSPConfig, ADCConfig, OpticalFilterConfig
+from simcopy.config.link import LinkConfig, SpanConfig, FiberConfig, AmplifierConfig
+from simcopy.config.system import SystemConfig
 from simcopy.validation import rules
 from simcopy.validation.base import Severity, Violation, ValidationFailed
 
 EXAMPLES = Path(__file__).parents[4] / "examples"
-NULL = MZMConfig(vpi=5.0, vbias=5.0)
 
 
-def _coh(i, rate=32e9, rolloff=0.18, mzm=NULL, adc_sps=2, dsp=DSPConfig(), **rx):
-    return CoherentChannel(index=i, symbol_rate=rate, seed=i,
-                           tx=CoherentTransmitter(mzm=mzm, rolloff=rolloff),
+def _coh(i, rate=32e9, rolloff=0.18, adc_sps=2, dsp=DSPConfig(), pol=Pol.DP, **rx):
+    return CoherentChannel(index=i, symbol_rate=rate, seed=i, pol=pol,
+                           tx=CoherentTransmitter(rolloff=rolloff),
                            rx=CoherentReceiver(adc=ADCConfig(samples_per_symbol=adc_sps),
                                                dsp=dsp, **rx))
 
@@ -130,26 +130,6 @@ def test_window_fits_symbols(rates, n_symbols, indices):
     assert {v.severity for v in out} <= {Severity.WARNING}
     assert _indices(out) == indices
 
-@pytest.mark.parametrize("grid_sps, adc_sps, indices", [
-    (16, 2, []),
-    (16, 3, [0]),
-    (16, 4, []),
-    (8, 8, []),
-    (6, 2, []),
-    (6, 4, [0]),
-])
-def test_dsp_rate_divides_simulation_rate(grid_sps, adc_sps, indices):
-    s = _sys(_coh(0, adc_sps=adc_sps, dsp=DSPConfig(mode="blind")))
-    out = _run(rules.dsp_rate_divides_simulation_rate, s, _sim(32e9, grid_sps))
-    assert {v.severity for v in out} <= {Severity.ERROR}
-    assert _indices(out) == indices
-
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 21: o IMDD não tem ADC")
-@pytest.mark.parametrize("grid_sps", [15, 9])
-def test_dsp_rate_ignores_imdd(grid_sps):
-    s = _sys(_imdd(0))
-    assert _run(rules.dsp_rate_divides_simulation_rate, s, _sim(10e9, grid_sps)) == []
-
 @pytest.mark.parametrize("n_symbols, severities", [
     (1024, []),
     (140, []),
@@ -195,36 +175,88 @@ def test_channel_seeds_are_distinct(seeds, n_warnings):
     ("free", 500e6, DSPConfig(mode="blind"), []),
 ])
 def test_coherent_needs_carrier_recovery(lo_source, lo_offset, dsp, indices):
-    s = _sys(_coh(0, dsp=dsp, lo_source=lo_source, lo_frequency_offset=lo_offset))
+    s = _sys(_coh(0, dsp=dsp, pol=Pol.SP, lo_source=lo_source, lo_frequency_offset=lo_offset))
     out = _run(rules.coherent_needs_carrier_recovery, s, _sim(32e9))
     assert {v.severity for v in out} <= {Severity.WARNING}
     assert _indices(out) == indices
 
-@pytest.mark.parametrize("vpi, vbias, indices", [
-    (5.0, 5.0, []),
-    (3.14, 3.14, []),
-    (5.0, 2.5, [0]),
-    (4.0, 5.0, [0]),
-])
-def test_coherent_mzm_at_null(vpi, vbias, indices):
-    s = _sys(_coh(0, mzm=MZMConfig(vpi=vpi, vbias=vbias)))
-    out = _run(rules.coherent_mzm_at_null, s, _sim(32e9))
-    assert {v.severity for v in out} <= {Severity.ERROR}
-    assert _indices(out) == indices
-
-@pytest.mark.parametrize("vpi, vbias", [(5.0, 2.5), (5.0, 5.0), (3.14, 1.57)])
-def test_coherent_mzm_at_null_ignores_imdd(vpi, vbias):
-    tx = IMDDTransmitter(frontend=ExternalModulation(mzm=MZMConfig(vpi=vpi, vbias=vbias)))
-    s = _sys(_imdd(0, tx=tx))
-    assert _run(rules.coherent_mzm_at_null, s, _sim(10e9)) == []
-
-@pytest.mark.xfail(strict=True, reason="revisao.md, item 22: padrão do MZM é a quadratura")
 @pytest.mark.parametrize("rate", [32e9, 59.84e9])
 def test_default_coherent_channel_has_no_errors(rate):
     s = _sys(CoherentChannel(index=0, symbol_rate=rate, seed=0,
                              rx=CoherentReceiver(dsp=DSPConfig())))
     out = rules.validate(s, _sim(rate))
     assert [v for v in out if v.severity is Severity.ERROR] == []
+
+@pytest.mark.parametrize("sps, power_of_two, indices", [
+    (16, True, []),
+    (16, False, []),
+    (15, False, []),
+    (12, False, []),
+    (15, True, [0]),
+    (12, True, [0]),
+])
+@pytest.mark.parametrize("rate", [32e9, 59.84e9])
+def test_window_holds_whole_symbols(sps, power_of_two, indices, rate):
+    s = _sys(_coh(0, rate))
+    out = _run(rules.window_holds_whole_symbols, s,
+               _sim(rate, sps, 1000, force_power_of_two=power_of_two))
+    assert {v.severity for v in out} <= {Severity.ERROR}
+    assert _indices(out) == indices
+
+@pytest.mark.parametrize("sps, power_of_two", [(15, True), (12, True), (16, False)])
+def test_window_holds_whole_symbols_ignores_imdd(sps, power_of_two):
+    s = _sys(_imdd(0))
+    sim = _sim(10e9, sps, 1000, force_power_of_two=power_of_two)
+    assert _run(rules.window_holds_whole_symbols, s, sim) == []
+
+@pytest.mark.parametrize("channels, n_errors", [
+    ((_coh(0),), 0),
+    ((_coh(0), _coh(1)), 0),
+    ((_imdd(0),), 0),
+    ((_imdd(0), _imdd(1)), 0),
+    ((_coh(0), _imdd(1)), 1),
+    ((_imdd(0), _imdd(1), _coh(2)), 1),
+])
+def test_single_channel_kind(channels, n_errors):
+    s = _sys(*channels, spacing=200e9)
+    out = _run(rules.single_channel_kind, s, _sim(32e9))
+    assert [(v.validator, v.severity) for v in out] == \
+        [("SingleChannelKind", Severity.ERROR)] * n_errors
+
+DEMUX = IMDDReceiver(optical_filter=OpticalFilterConfig(30e9, "supergaussian", 2))
+
+@pytest.mark.parametrize("filters, indices", [
+    ((None,), []),
+    ((DEMUX,), []),
+    ((None, None), [0, 1]),
+    ((DEMUX, DEMUX), []),
+    ((DEMUX, None, DEMUX), [1]),
+])
+@pytest.mark.parametrize("rate", [10e9, 25e9])
+def test_imdd_wdm_needs_demux_filter(filters, indices, rate):
+    s = _sys(*(_imdd(i, rate, **({"rx": rx} if rx else {})) for i, rx in enumerate(filters)),
+             spacing=100e9)
+    out = _run(rules.imdd_wdm_needs_demux_filter, s, _sim(rate))
+    assert {v.severity for v in out} <= {Severity.ERROR}
+    assert _indices(out) == indices
+
+@pytest.mark.parametrize("dsp, fraction, n_warnings", [
+    (DSPConfig(mode="blind"), 0.10, 0),
+    (DSPConfig(mode="blind"), 0.13, 1),
+    (DSPConfig(mode="blind"), -0.13, 1),
+    (DSPConfig(frequency_offset=True), 0.05, 0),
+    (DSPConfig(frequency_offset=True), 0.07, 1),
+    (DSPConfig(frequency_offset=True), -0.07, 1),
+    (DSPConfig(mode="blind", frequency_offset=True), 0.07, 1),
+    (DSPConfig(), 0.5, 0),
+    (None, 0.5, 0),
+])
+@pytest.mark.parametrize("rate", [32e9, 59.84e9])
+def test_lo_offset_within_estimator(dsp, fraction, n_warnings, rate):
+    s = _sys(_coh(0, rate, dsp=dsp, pol=Pol.SP, lo_frequency_offset=fraction * rate))
+    out = _run(rules.lo_offset_within_estimator, s, _sim(rate))
+    assert [(v.validator, v.severity) for v in out] == \
+        [("LOOffsetWithinEstimator", Severity.WARNING)] * n_warnings
 
 @pytest.mark.parametrize("channel, lengths, n_warnings", [
     (_imdd(0, launch_power=10e-3), (80e3,), 1),
@@ -270,20 +302,21 @@ def test_examples_are_valid(file):
 
 @pytest.mark.parametrize("n_symbols", [256, 512])
 def test_validate_collects_every_violation(n_symbols):
-    s = _sys(_coh(0, mzm=MZMConfig()), replace(_coh(1), seed=0), spacing=75e9)
-    found = {v.validator for v in rules.validate(s, _sim(32e9, 16, n_symbols))}
-    assert {"CoherentMZMAtNull", "ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
+    s = _sys(_coh(0, dsp=DSPConfig(mode="blind")), replace(_coh(1), seed=0), spacing=75e9)
+    found = {v.validator for v in rules.validate(s, _sim(32e9, 15, n_symbols))}
+    assert {"ChannelSeedsAreDistinct", "WindowFitsSymbols"} <= found
 
-@pytest.mark.parametrize("vbias, raises", [(2.5, True), (5.0, False)])
-def test_validate_raise_on_error(vbias, raises):
-    s = _sys(_coh(0, mzm=MZMConfig(vpi=5.0, vbias=vbias)))
-    sim = _sim(32e9, 16, 512)
+@pytest.mark.parametrize("mixed, raises", [(True, True), (False, False)])
+@pytest.mark.parametrize("grid_sps", [8, 16])
+def test_validate_raise_on_error(mixed, raises, grid_sps):
+    channels = (_coh(0, dsp=DSPConfig(mode="blind")),) + ((_imdd(1),) if mixed else ())
+    sim = _sim(32e9, grid_sps, 512)
     if raises:
         with pytest.raises(ValidationFailed) as e:
-            rules.validate(s, sim, raise_on_error=True)
-        assert "CoherentMZMAtNull" in {v.validator for v in e.value.violations}
+            rules.validate(_sys(*channels), sim, raise_on_error=True)
+        assert "SingleChannelKind" in {v.validator for v in e.value.violations}
     else:
-        out = rules.validate(s, sim, raise_on_error=True)
+        out = rules.validate(_sys(*channels), sim, raise_on_error=True)
         assert {v.validator for v in out} == {"WindowFitsSymbols"}
 
 @pytest.mark.parametrize("rates", [(10e9, 400e9), (10e9, 1e12)])
@@ -303,3 +336,18 @@ def test_violation_str(severity, suggestion):
     assert text.startswith(f"{severity.value}  [SomeRule]")
     assert "mensagem" in text
     assert ("Sugestao" in text) == (suggestion is not None)
+
+@pytest.mark.parametrize("n_channels, measured, n_errors", [
+    (1, None, 0),
+    (1, (0,), 0),
+    (1, (1,), 1),
+    (3, (2, 0), 0),
+    (3, (0, 3), 1),
+    (3, (5, 7), 1),
+])
+@pytest.mark.parametrize("rate", [32e9, 64e9])
+def test_measured_channels_exist(n_channels, measured, n_errors, rate):
+    s = _sys(*(_coh(i, rate=rate) for i in range(n_channels)), spacing=200e9)
+    out = _run(rules.measured_channels_exist, s, _sim(rate, measured_channels=measured))
+    assert [(v.validator, v.severity) for v in out] == \
+        [("MeasuredChannelsExist", Severity.ERROR)] * n_errors

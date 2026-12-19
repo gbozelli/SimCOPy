@@ -4,7 +4,7 @@ system:
   center_frequency: 193.7e12
   center_wavelength: 1550.0e-9
   channels:
-    - {index: 0, kind: dcs, modulation: 16QAM, symbol_rate: 59.84e9, seed: 0}
+    - {index: 0, kind: dcs, modulation: 16QAM, pol: SP, symbol_rate: 59.84e9, seed: 0}
   link:
     spans:
       - fiber: {length: 80.0e3}
