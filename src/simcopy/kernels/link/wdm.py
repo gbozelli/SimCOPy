@@ -1,6 +1,7 @@
 """Multiplexador e demultiplexador WDM."""
 from __future__ import annotations
 import numpy as np
+from ...core.device import filter_in_frequency
 
 def frequency_shift(field, shift, time):
     """Leva o campo (n_pol, N) para a frequência óptica relativa `shift` [Hz] (positivo = azul):
@@ -24,6 +25,9 @@ def bandpass_response(optical_freq, center, bandwidth, kind, order=1):
         return np.exp(-0.5 * np.log(2.0) * x ** (2 * order))
     raise ValueError(f"filtro desconhecido: {kind!r}")
 
-def apply_optical_filter(field, response):
-    """Filtra cada polarização do campo (n_pol, N) pela transmissão H, na ordem dos bins da FFT."""
-    return np.fft.ifft(np.fft.fft(np.asarray(field), axis=-1) * response, axis=-1)
+def apply_optical_filter(field, response, device: str = "cpu"):
+    """
+    Filtra cada polarização do campo (n_pol, N) pela transmissão H, na ordem dos bins da FFT,
+    no processador ou na GPU (device = "cpu" ou "gpu").
+    """
+    return filter_in_frequency(np.asarray(field), response, device)

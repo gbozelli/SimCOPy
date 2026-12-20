@@ -29,7 +29,8 @@ class ADC:
         else:
             # razão fracionária: reamostra pela FFT, com o deslocamento em amostras da grade
             shifted = np.roll(x.samples[:g.n_pol], -self.sampling_offset, axis=1)
-            samples = sample_and_quantize(resample(shifted, round(x.grid.n_samples / ratio)),
+            samples = sample_and_quantize(resample(shifted, round(x.grid.n_samples / ratio),
+                                                   ctx.device),
                                           1, a.resolution_bits, a.full_scale_rms)
         return Signal.at_rate(samples=samples, symbol_rate=self.symbol_rate,
                               geometry=replace(g, samples_per_symbol=self.adc.samples_per_symbol),

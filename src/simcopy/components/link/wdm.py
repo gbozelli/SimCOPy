@@ -43,7 +43,8 @@ class Multiplexer:
             s = x.samples if x.n_pol == 2 else np.vstack([x.samples, np.zeros_like(x.samples)])
             s = frequency_shift(s, offset, time)
             if self.mux.optical_filter is not None:
-                s = apply_optical_filter(s, _response(x, offset, self.mux.optical_filter))
+                s = apply_optical_filter(s, _response(x, offset, self.mux.optical_filter),
+                                         ctx.device)
             total += s
         total *= 10.0 ** (-self.mux.insertion_loss_db / 20.0)
         return Signal(samples=total, grid=xs[0].grid, domain=Domain.OPTICAL,
@@ -66,6 +67,8 @@ class Demultiplexer:
 
     def __call__(self, x: Signal, ctx: SimContext) -> Signal:
         x.require(Domain.OPTICAL, self.id)
-        return Signal(samples=apply_optical_filter(x.samples, _response(x, self.center, self.filter)),
+        samples = apply_optical_filter(x.samples, _response(x, self.center, self.filter),
+                                       ctx.device)
+        return Signal(samples=samples,
                       grid=x.grid, domain=Domain.OPTICAL, geometry=self.geometry or x.geometry,
                       reference_offset=x.reference_offset, channel_id=self.channel_id)
