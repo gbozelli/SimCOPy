@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
-from simcopy.kernels.rx.hybrid import hybrid_90
+from simcopy.kernels.rx.hybrid import hybrid_90, hybrid_photocurrents
+from simcopy.kernels.rx.photodiode import photocurrent
 
 
 def _complex(n, seed, scale=1.0):
@@ -38,3 +39,24 @@ def test_each_output_has_a_quarter_of_each_input(seed):
     zero = np.zeros(64)
     assert np.abs(hybrid_90(s, zero))**2 == pytest.approx(np.tile(np.abs(s)**2 / 4, (4, 1)), rel=1e-12)
     assert np.abs(hybrid_90(zero, lo))**2 == pytest.approx(np.tile(np.abs(lo)**2 / 4, (4, 1)), rel=1e-12)
+
+
+
+@pytest.mark.parametrize("responsivity", [0.7, 1.0])
+@pytest.mark.parametrize("dark", [0.0, 10e-9])
+@pytest.mark.parametrize("n", [1, 999, 2**14])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_photocurrents_match_each_port_on_a_photodiode(responsivity, dark, n, seed):
+    s, lo = _complex(n, seed, 1e-2), _complex(n, seed + 10, 1e-1)
+    expected = np.array([photocurrent(p[None, :], responsivity, dark)
+                         for p in hybrid_90(s, lo)])
+    got = hybrid_photocurrents(s, lo, responsivity, dark)
+    assert got.shape == (4, n)
+    assert got == pytest.approx(expected, rel=1e-14, abs=0)
+
+
+@pytest.mark.parametrize("n_signal, n_lo", [(10, 11), (1, 2), (128, 64)])
+@pytest.mark.parametrize("dark", [0.0, 1e-9])
+def test_photocurrents_refuse_different_lengths(n_signal, n_lo, dark):
+    with pytest.raises(ValueError, match="amostras"):
+        hybrid_photocurrents(_complex(n_signal, 0), _complex(n_lo, 1), 1.0, dark)
