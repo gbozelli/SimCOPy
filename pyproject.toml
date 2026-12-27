@@ -14,6 +14,8 @@ dependencies = ["numpy>=2.0", "scipy>=1.11", "pyyaml>=6.0", "numba>=0.60"]
 figures = ["matplotlib>=3.8"]
 # fibra na GPU (simulation.device = "gpu"), com as bibliotecas do CUDA 12 em pacotes pip
 gpu = ["cupy-cuda12x[ctk]>=13"]
+# FFT do Intel MKL na fibra no processador (simulation.fft = "mkl")
+mkl = ["mkl_fft>=2"]
 dev = ["pytest", "ruff", "mypy", "import-linter"]
 
 [project.scripts]

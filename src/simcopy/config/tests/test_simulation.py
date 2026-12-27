@@ -103,6 +103,22 @@ def test_device_is_kept_without_touching_the_gpu(device, precision):
 def test_default_device_is_cpu(sps):
     assert SimulationConfig.from_symbols(59.84e9, sps, 1024).device == "cpu"
 
+@pytest.mark.parametrize("fft", ["fftw", "MKL", "scipy", ""])
+@pytest.mark.parametrize("device", ["cpu", "gpu"])
+def test_unknown_fft_is_refused(fft, device):
+    with pytest.raises(ConfigError, match="fft"):
+        SimulationConfig.from_symbols(59.84e9, 16, 1024, fft=fft, device=device)
+
+@pytest.mark.parametrize("fft", ["numpy", "mkl"])
+@pytest.mark.parametrize("precision", ["double", "single"])
+def test_fft_is_kept_without_importing_it(fft, precision):
+    sim = SimulationConfig.from_symbols(59.84e9, 16, 1024, fft=fft, precision=precision)
+    assert (sim.fft, sim.precision) == (fft, precision)
+
+@pytest.mark.parametrize("sps", [8, 16])
+def test_default_fft_is_numpy(sps):
+    assert SimulationConfig.from_symbols(59.84e9, sps, 1024).fft == "numpy"
+
 @pytest.mark.parametrize("channels, expected", [
     ([0], (0,)),
     ([3, 1], (3, 1)),

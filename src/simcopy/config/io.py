@@ -272,5 +272,5 @@ def load(path: str) -> tuple[SystemConfig, SimulationConfig]:
         **_pick(sim, ("root_seed", "force_power_of_two", "ssfm_max_step",
                       "ssfm_max_phase_change_deg", "ssfm_local_error", "broadening_margin",
                       "shot_noise", "thermal_noise", "mutual_information", "precision",
-                      "device", "measured_channels", "threads")))
+                      "device", "fft", "measured_channels", "threads")))
     return system, simulation

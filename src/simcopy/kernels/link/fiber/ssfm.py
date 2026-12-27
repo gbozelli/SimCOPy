@@ -3,8 +3,8 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
-import scipy.fft
 from ....core.device import array_module, to_host
+from ....core.fft import CpuFFT
 from . import birefringence as bir
 
 MANAKOV_FACTOR = 8.0 / 9.0
@@ -20,9 +20,8 @@ LOCAL_ERROR_FIRST_PHASE_DEG = 0.5
 # Passo mínimo [m]: o critério da fase não deixa o passo cair abaixo disso
 MIN_STEP = 1.0
 
-# Precisão do campo dentro da fibra. Em precisão simples, a FFT é a do scipy, que tem as
-# transformadas em complex64 (a do numpy calcula em dupla e devolve em simples, sem ganho).
-PRECISION = {"double": (np.complex128, np.fft), "single": (np.complex64, scipy.fft)}
+# Precisão do campo dentro da fibra. A FFT de cada precisão no processador está em 'core/fft.py'.
+PRECISION = {"double": np.complex128, "single": np.complex64}
 
 def _precision(precision: str):
     if precision not in PRECISION:
@@ -62,7 +61,7 @@ def quantized_step(dz: float, max_step: float) -> float:
 def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
               max_phase_deg: float, min_step: float = MIN_STEP, positions=None,
               local_error: float | None = None, precision: str = "double",
-              device: str = "cpu"):
+              device: str = "cpu", fft: str = "numpy", threads: int = 1):
     """
     field: envoltória A(z, t) (n_pol, N), em √W.
     Devolve um campo ou uma lista de campos após a propagação.
@@ -78,11 +77,22 @@ def propagate(field, omega, p: FiberKernelParams, rng=None, *, max_step: float,
     device: "cpu" (numpy) ou "gpu" (CuPy, ver 'core/device.py'). Na GPU, o campo e os operadores
     ficam na memória da placa durante a fibra, e o resultado volta para o processador. O sorteio
     da PMD continua no processador, com o mesmo gerador.
+
+    fft, threads: a FFT no processador, "numpy" ou "mkl", e as threads dela (ver 'core/fft.py').
+    Na GPU, a FFT é a do CuPy, e os dois não são usados.
     """
-    dtype, fft = _precision(precision)
+    dtype = _precision(precision)
     xp = array_module(device)
     if xp is not np:
-        fft, omega = xp.fft, xp.asarray(omega)
+        return _propagate(field, xp.asarray(omega), p, rng, xp.fft, xp, dtype, max_step,
+                          max_phase_deg, min_step, positions, local_error)
+    with CpuFFT(fft, precision, threads) as transform:
+        return _propagate(field, omega, p, rng, transform, xp, dtype, max_step, max_phase_deg,
+                          min_step, positions, local_error)
+
+def _propagate(field, omega, p: FiberKernelParams, rng, fft, xp, dtype, max_step,
+               max_phase_deg, min_step, positions, local_error):
+    """O SSFM de `propagate`, com a FFT (fft) e o módulo dos arrays (xp) já escolhidos."""
     field = xp.array(field, dtype=dtype, copy=True)
     vec = field.shape[0] == 2
     pending, snapshots = [], []

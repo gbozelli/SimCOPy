@@ -26,10 +26,12 @@ class SimulationConfig:
     precision: Literal["double", "single"] = development("double")
     # onde roda a fibra: "gpu" pede o CuPy ('core/device.py')
     device: Literal["cpu", "gpu"] = development("cpu")
+    # FFT da fibra no processador: "mkl" pede o mkl_fft ('core/fft.py')
+    fft: Literal["numpy", "mkl"] = development("numpy")
     # índices dos canais recebidos e medidos; None = todos. Os outros só transmitem
     measured_channels: tuple[int, ...] | None = advanced(None)
-    # threads para os estágios independentes (transmissores e receptores dos canais);
-    # None = uma por núcleo, 1 = em sequência. O resultado é o mesmo
+    # threads para os estágios independentes (transmissores e receptores dos canais) e para as
+    # polarizações na FFT da fibra; None = uma por núcleo, 1 = em sequência. O resultado é o mesmo
     threads: int | None = development(None)
 
     def __post_init__(self):
@@ -38,6 +40,8 @@ class SimulationConfig:
                               f"'single'.")
         if self.device not in ("cpu", "gpu"):
             raise ConfigError(f"simulation.device = {self.device!r}; use 'cpu' ou 'gpu'.")
+        if self.fft not in ("numpy", "mkl"):
+            raise ConfigError(f"simulation.fft = {self.fft!r}; use 'numpy' ou 'mkl'.")
         if self.measured_channels is not None:
             channels = tuple(int(i) for i in self.measured_channels)
             if not channels or len(set(channels)) != len(channels):

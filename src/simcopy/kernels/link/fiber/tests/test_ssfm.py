@@ -582,3 +582,32 @@ def test_unknown_device_is_refused(device, precision):
     with pytest.raises(ValueError, match="device"):
         propagate(noise_field(1, 1e-3, 0), omega_for(), p, max_step=5e3, max_phase_deg=0.5,
                   precision=precision, device=device)
+
+
+@pytest.mark.parametrize("n_pol, pmd", [(1, 0.0), (2, 0.0), (2, D_P)])
+@pytest.mark.parametrize("precision", ["double", "single"])
+@pytest.mark.parametrize("local_error", [None, 1e-4])
+@pytest.mark.parametrize("threads", [2, 4])
+def test_fft_threads_do_not_change_the_field(n_pol, pmd, precision, local_error, threads):
+    a = noise_field(n_pol, 10e-3, 6)
+    p = FiberKernelParams(80e3, B2, GAMMA, ALPHA, pmd, L_C if pmd else None)
+    kw = {"precision": precision, "local_error": local_error}
+    assert np.array_equal(run_fiber(a, p, 6, threads=threads, **kw), run_fiber(a, p, 6, **kw))
+
+
+@pytest.mark.parametrize("fft", ["fftw", "scipy", ""])
+@pytest.mark.parametrize("threads", [1, 2])
+def test_unknown_fft_is_refused(fft, threads):
+    p = FiberKernelParams(10e3, B2, GAMMA, ALPHA)
+    with pytest.raises(ValueError, match="fft"):
+        propagate(noise_field(2, 1e-3, 0), omega_for(), p, max_step=5e3, max_phase_deg=0.5,
+                  fft=fft, threads=threads)
+
+
+@pytest.mark.skipif(not __import__("importlib").util.find_spec("mkl_fft"), reason="sem mkl_fft")
+@pytest.mark.parametrize("n_pol, pmd", [(1, 0.0), (2, 0.0), (2, D_P)])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_mkl_follows_numpy_in_a_linear_fiber(n_pol, pmd, seed):
+    a = noise_field(n_pol, 30e-3, seed)
+    p = FiberKernelParams(125e3, B2, 0.0, ALPHA, pmd, L_C if pmd else None)
+    assert relative_error(run_fiber(a, p, seed, fft="mkl"), run_fiber(a, p, seed)) < 1e-12

@@ -1,6 +1,7 @@
 """Parte comum das montagens IMDD e coerente: o mux, o enlace e os tipos da montagem."""
 
 from __future__ import annotations
+import os
 from ..components.link.amplifier import Amplifier
 from ..components.link.fiber import Fiber
 from ..components.link.wdm import Multiplexer
@@ -40,7 +41,8 @@ def build_link(system: SystemConfig, simulation: SimulationConfig) -> Chain:
                                           max_phase_deg=simulation.ssfm_max_phase_change_deg,
                                           local_error=simulation.ssfm_local_error,
                                           precision=simulation.precision,
-                                          device=simulation.device)))
+                                          device=simulation.device, fft=simulation.fft,
+                                          threads=simulation.threads or os.cpu_count() or 1)))
         if span.amplifier is not None:
             chain.append((f"{s}.amplifier", Amplifier(span.amplifier, fc, n,
                                                       id=f"{s}.amplifier", signal_band=band)))
