@@ -73,3 +73,32 @@ def test_same_seed_same_field(seed, linewidth):
     c = _field(1000, linewidth=linewidth, seed=seed + 1)
     assert np.array_equal(a, b)
     assert not np.array_equal(a, c)
+
+
+
+def numpy_cw_field(n_samples, dt, power, linewidth, freq_offset, rng):
+    phi0 = rng.uniform(0.0, 2 * np.pi)
+    dphi = rng.normal(0, np.sqrt(2 * np.pi * linewidth * dt), n_samples - 1)
+    phi = phi0 + np.concatenate(([0.0], np.cumsum(dphi)))
+    return np.sqrt(power) * np.exp(1j * (-2 * np.pi * freq_offset * dt * np.arange(n_samples) + phi))
+
+
+@pytest.mark.parametrize("n", [1, 2, 1000, 2**14])
+@pytest.mark.parametrize("power", [1e-3, 20e-3])
+@pytest.mark.parametrize("linewidth", [0.0, 500e3, 1e9])
+@pytest.mark.parametrize("offset", [0.0, -75e9, 2e9])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_field_matches_the_numpy_formula(n, power, linewidth, offset, seed):
+    got = cw_field(n, DT, power, linewidth, offset, np.random.default_rng(seed))
+    expected = numpy_cw_field(n, DT, power, linewidth, offset, np.random.default_rng(seed))
+    assert got.shape == (n,)
+    assert got == pytest.approx(expected, abs=1e-14 * np.sqrt(power))
+
+
+@pytest.mark.parametrize("n", [1, 64])
+@pytest.mark.parametrize("seed", [0, 2])
+def test_field_keeps_the_draws(n, seed):
+    a, b = np.random.default_rng(seed), np.random.default_rng(seed)
+    cw_field(n, DT, 1e-3, 1e6, 0.0, a)
+    numpy_cw_field(n, DT, 1e-3, 1e6, 0.0, b)
+    assert a.standard_normal(5) == pytest.approx(b.standard_normal(5), abs=0)

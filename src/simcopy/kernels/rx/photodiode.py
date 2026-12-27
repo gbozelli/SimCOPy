@@ -1,5 +1,7 @@
 """Fotodetector p-i-n: detecção quadrática e ruído."""
 from __future__ import annotations
+import math
+import numba
 import numpy as np
 from ...core.units import Q_ELECTRON, K_BOLTZMANN
 
@@ -16,7 +18,19 @@ def receiver_noise(current, sampling_rate, rng, *, shot: bool, thermal=0.0):
     densidade unilateral de `thermal_density` (0 = sem ruído térmico).
     """
     current = np.asarray(current, dtype=float)
-    var = 0.5 * thermal ** 2 * sampling_rate * np.ones_like(current)
-    if shot:
-        var = var + Q_ELECTRON * np.maximum(current, 0.0) * sampling_rate
-    return np.sqrt(var) * rng.standard_normal(current.shape)
+    z = rng.standard_normal(current.shape)
+    thermal_var = 0.5 * thermal ** 2 * sampling_rate
+    out = _noise_loop(np.ascontiguousarray(current).ravel(), z.ravel(), float(thermal_var),
+                      Q_ELECTRON * float(shot), float(sampling_rate))
+    return out.reshape(current.shape)
+
+@numba.njit(cache=True, nogil=True)
+def _noise_loop(current, z, thermal_var, charge, sampling_rate):
+    """√(σ²_térmico + q·max(I, 0)·f_s)·z, amostra a amostra, na ordem das contas do numpy."""
+    out = np.empty(current.shape[0])
+    for n in range(current.shape[0]):
+        var = thermal_var
+        if charge > 0.0:
+            var = var + charge * max(current[n], 0.0) * sampling_rate
+        out[n] = math.sqrt(var) * z[n]
+    return out

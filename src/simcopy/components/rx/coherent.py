@@ -6,9 +6,9 @@ import numpy as np
 from ...config.components import PhotodiodeConfig
 from ...core.context import SimContext
 from ...core.signal import Domain, Signal, SignalError
-from ...kernels.rx.hybrid import hybrid_90
+from ...kernels.rx.hybrid import hybrid_photocurrents
 from ...kernels.common.filters import apply_response, lowpass_response
-from ...kernels.rx.photodiode import photocurrent, receiver_noise
+from ...kernels.rx.photodiode import receiver_noise
 from ...kernels.link.wdm import frequency_shift
 
 @dataclass(frozen=True)
@@ -58,8 +58,9 @@ class CoherentFrontEnd:
         out = []
         for p in range(self.n_pol):
             currents = []
-            for k, port in enumerate(hybrid_90(signal.samples[p], lo_field)):
-                i = photocurrent(port[None, :], c.responsivity, c.dark_current)
+            ports = hybrid_photocurrents(signal.samples[p], lo_field, c.responsivity,
+                                         c.dark_current)
+            for k, i in enumerate(ports):
                 role = f"noise{k}" if self.n_pol == 1 else f"noise{'xy'[p]}{k}"
                 currents.append(i + receiver_noise(i, grid.sampling_rate,
                                                    ctx.rng_for(self.id, role),

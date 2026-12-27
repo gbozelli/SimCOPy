@@ -64,3 +64,40 @@ def test_iq_field_is_passive(vpi):
     vi, vq = np.meshgrid(v, v)
     out = iq_field(1.0, vi, vq, vpi, vpi, np.pi / 2)
     assert np.max(np.abs(out)**2) <= 1.0 + 1e-12
+
+
+
+def numpy_iq_field(field, v_i, v_q, vpi, v_bias, quadrature_phase, a1=0.5, a2=0.5, q_gain=1.0):
+    t_i = mzm_field(1.0, *push_pull(v_i, v_bias), vpi, a1, a2)
+    t_q = mzm_field(1.0, *push_pull(v_q, v_bias), vpi, a1, a2)
+    return 0.5 * field * (t_i + q_gain * np.exp(1j * quadrature_phase) * t_q)
+
+
+@pytest.mark.parametrize("vpi, v_bias", [(1.0, 1.0), (2.5, 2.5), (5.0, 3.0)])
+@pytest.mark.parametrize("a1, a2", [(0.5, 0.5), (0.52, 0.47)])
+@pytest.mark.parametrize("theta, q_gain", [(np.pi / 2, 1.0), (np.pi / 2 - 0.09, 1.05)])
+@pytest.mark.parametrize("n", [1, 1000, 2**14])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_iq_field_matches_the_numpy_formula(vpi, v_bias, a1, a2, theta, q_gain, n, seed):
+    rng = np.random.default_rng(seed)
+    field = np.exp(1j * rng.uniform(0, 2 * np.pi, n)) * rng.uniform(0.01, 0.1, n)
+    v_i, v_q = rng.uniform(-vpi, vpi, n), rng.uniform(-vpi, vpi, n)
+    got = iq_field(field, v_i, v_q, vpi, v_bias, theta, a1, a2, q_gain)
+    assert got.shape == (n,)
+    assert got.dtype == np.complex128
+    assert got == pytest.approx(numpy_iq_field(field, v_i, v_q, vpi, v_bias, theta, a1, a2,
+                                               q_gain), abs=1e-15)
+
+
+@pytest.mark.parametrize("field, v_i, v_q", [
+    (1.0, 0.3, -0.2),
+    (1.0, np.array([0.1, 0.4]), np.array([0.0, -0.3])),
+    (np.array([1.0, 0.5j]), 0.2, np.array([0.1, 0.0])),
+    (np.ones((2, 3)), np.linspace(-1, 1, 3), 0.25),
+])
+@pytest.mark.parametrize("vpi", VPI)
+def test_iq_field_broadcasts_like_numpy(field, v_i, v_q, vpi):
+    got = iq_field(field, v_i, v_q, vpi, vpi, np.pi / 2)
+    expected = numpy_iq_field(field, v_i, v_q, vpi, vpi, np.pi / 2)
+    assert np.shape(got) == np.shape(expected)
+    assert got == pytest.approx(expected, abs=1e-15)
