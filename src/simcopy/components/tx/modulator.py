@@ -34,7 +34,7 @@ class ExternalModulator:
         v = self.drive_amplitude * m.vpi * (2.0 * x.samples[0].real - 1.0)
         if m.s21_bandwidth is not None:
             v = apply_response(v, lowpass_response(x.grid.freq, m.s21_bandwidth, "bessel",
-                                                   m.s21_order))
+                                                   m.s21_order), ctx.device)
         v1, v2 = push_pull(v, m.vbias)
         a1, a2 = arm_amplitudes(m.insertion_loss_db, m.extinction_ratio_db)
         return replace(carrier, samples=mzm_field(carrier.samples, v1, v2, m.vpi, a1, a2),

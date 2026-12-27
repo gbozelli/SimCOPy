@@ -5,6 +5,7 @@ import pytest
 from simcopy.components.rx.coherent import CoherentFrontEnd, LockedLocalOscillator
 from simcopy.config.components import PhotodiodeConfig
 from simcopy.core.context import SimContext
+from simcopy.core.device import gpu_available
 from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 
 RS = 32e9
@@ -149,3 +150,20 @@ def test_polarization_diversity_needs_two_polarizations(signal, responsivity):
     pd = PhotodiodeConfig(responsivity=responsivity, shot_noise=False, thermal_noise_density=0.0)
     with pytest.raises(SignalError, match="diversidade"):
         CoherentFrontEnd(pd, RS, n_pol=2, id="rx.frontend")([one, field(0.03)], context())
+
+
+
+@pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("noisy", [False, True])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_front_end_on_the_gpu_matches_the_cpu(n_pol, noisy, seed):
+    pd = PhotodiodeConfig() if noisy else QUIET
+    fe = CoherentFrontEnd(pd, RS, id="rx.frontend", n_pol=n_pol)
+    rng = np.random.default_rng(seed)
+    x = field(rng.standard_normal(N) * 1e-2 + 1j * rng.standard_normal(N) * 1e-2,
+              rng.standard_normal(N) * 1e-2)
+    cpu = fe([x, laser()], context(seed)).samples
+    gpu = fe([x, laser()], replace(context(seed), device="gpu")).samples
+    assert isinstance(gpu, np.ndarray)
+    assert gpu == pytest.approx(cpu, abs=1e-13 * float(np.max(np.abs(cpu))))

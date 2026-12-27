@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from simcopy.core.device import gpu_available
 from simcopy.kernels.rx.adc import quantize, resample, sample_and_quantize
 
 
@@ -91,3 +92,17 @@ def test_resample_up_and_back_returns_the_signal(n_pol, factor):
     rng = np.random.default_rng(0)
     x = rng.standard_normal((n_pol, 512)) + 1j * rng.standard_normal((n_pol, 512))
     assert resample(resample(x, factor * 512), 512) == pytest.approx(x, abs=1e-10)
+
+
+
+@pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+@pytest.mark.parametrize("n, n_out", [(1024, 384), (1024, 2048), (960, 128), (1000, 1000)])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_resample_on_the_gpu_matches_the_cpu(n, n_out, n_pol, seed):
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal((n_pol, n)) + 1j * rng.standard_normal((n_pol, n))
+    got = resample(x, n_out, "gpu")
+    assert isinstance(got, np.ndarray)
+    assert got.shape == (n_pol, n_out)
+    assert got == pytest.approx(resample(x, n_out), abs=1e-13)

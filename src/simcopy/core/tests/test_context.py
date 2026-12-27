@@ -85,3 +85,18 @@ def test_channel_seeds_and_keys_are_independent(seed1, seed2, key1, key2, low, h
     b = rng_from_seed(seed2, key2).integers(low, high, n)
     assert not np.array_equal(a, b)
     assert abs(np.corrcoef(a, b)[0, 1]) < 0.05
+
+
+
+@pytest.mark.parametrize("seed", [0, 5])
+@pytest.mark.parametrize("n", [16, 1024])
+def test_default_device_is_cpu(seed, n):
+    assert SimContext(grid=TimeGrid(1e12, n), root_seed=seed).device == "cpu"
+
+
+@pytest.mark.parametrize("device", ["cpu", "gpu"])
+@pytest.mark.parametrize("keys", [("ch0", "noise"), (3, "pmd")])
+def test_device_does_not_change_the_draws(device, keys):
+    a = SimContext(grid=TimeGrid(1e12, 64), root_seed=2)
+    b = SimContext(grid=TimeGrid(1e12, 64), root_seed=2, device=device)
+    assert np.array_equal(a.rng_for(*keys).standard_normal(8), b.rng_for(*keys).standard_normal(8))

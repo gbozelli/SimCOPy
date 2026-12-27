@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from simcopy.core.device import gpu_available
 from simcopy.kernels.link.wdm import (frequency_shift, multiplex, bandpass_response,
                                       apply_optical_filter)
 
@@ -67,3 +68,18 @@ def test_demux_filter_selects_one_channel(keep, kind):
     h = bandpass_response(OPTICAL, shifts[keep], 50e9, kind, 4)
     out = apply_optical_filter(total, h)
     assert out == pytest.approx(tones[keep] * np.exp(-2j * np.pi * shifts[keep] * T), abs=1e-9)
+
+
+
+@pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+@pytest.mark.parametrize("kind, order", [("rectangular", 1), ("supergaussian", 1),
+                                         ("supergaussian", 4)])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_optical_filter_on_the_gpu_matches_the_cpu(kind, order, n_pol, seed):
+    rng = np.random.default_rng(seed)
+    field = rng.standard_normal((n_pol, N)) + 1j * rng.standard_normal((n_pol, N))
+    h = bandpass_response(OPTICAL, 50e9, 100e9, kind, order)
+    got = apply_optical_filter(field, h, "gpu")
+    assert isinstance(got, np.ndarray)
+    assert got == pytest.approx(apply_optical_filter(field, h), abs=1e-13 * float(np.max(np.abs(field))))

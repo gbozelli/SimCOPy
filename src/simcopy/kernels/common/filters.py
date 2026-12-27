@@ -2,6 +2,7 @@
 from __future__ import annotations
 import numpy as np
 from scipy import signal
+from ...core.device import filter_in_frequency
 
 def lowpass_response(freq, bandwidth, kind, order):
     """Resposta H(f) de um passa-baixas analógico com −3 dB em `bandwidth` [Hz], no eixo da FFT
@@ -19,6 +20,6 @@ def noise_bandwidth(response, freq):
     h2 = np.abs(response) ** 2
     return 0.5 * np.sum(h2) * df / h2[0]
 
-def apply_response(x, response):
-    """Filtra um sinal real pela resposta H(f) dada no eixo da FFT."""
-    return np.fft.ifft(np.fft.fft(x) * response).real
+def apply_response(x, response, device: str = "cpu"):
+    """Filtra um sinal real pela resposta H(f) dada no eixo da FFT ('cpu' ou 'gpu')."""
+    return filter_in_frequency(x, response, device).real

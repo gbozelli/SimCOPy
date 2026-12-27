@@ -1,4 +1,5 @@
-"""Onde roda a propagação na fibra: no processador (numpy) ou na GPU (CuPy).
+"""
+Onde rodam a propagação na fibra e os filtros na FFT: no processador (numpy) ou na GPU (CuPy).
 
 O CuPy é opcional: só é importado quando a GPU é pedida. Instalação:
     pip install "cupy-cuda12x[ctk]"
@@ -74,3 +75,16 @@ def gpu_available() -> bool:
 def to_host(x) -> np.ndarray:
     """Traz um array da GPU para a memória do processador (um array do numpy passa igual)."""
     return x if isinstance(x, np.ndarray) else x.get()
+
+def filter_in_frequency(x, response, device: str = "cpu", axis: int = -1) -> np.ndarray:
+    """
+    ifft(fft(x)·H) ao longo de `axis`, com H no eixo da FFT. Na GPU, x e H vão para a placa, e
+    o resultado volta para o processador: quem chama não vê o CuPy. No processador, a conta é
+    a mesma de antes, com a FFT do numpy.
+    """
+    if device == "cpu":
+        return np.fft.ifft(np.fft.fft(x, axis=axis) * response, axis=axis)
+    xp = array_module(device)
+    spectrum = xp.fft.fft(xp.asarray(x), axis=axis)
+    spectrum *= xp.asarray(response)
+    return to_host(xp.fft.ifft(spectrum, axis=axis))

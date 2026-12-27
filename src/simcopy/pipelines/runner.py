@@ -185,7 +185,8 @@ def run(system: SystemConfig, simulation: SimulationConfig,
         raise ValidationFailed(violations)
     resolved = resolve(system, simulation)
     pipeline = build(system, simulation, resolved)
-    ctx = SimContext(grid=resolved.grid, root_seed=simulation.root_seed)
+    ctx = SimContext(grid=resolved.grid, root_seed=simulation.root_seed,
+                     device=simulation.device)
     before = ({s.id: s for s in previous.stages}
               if previous is not None and previous.context == ctx else {})
     threads = simulation.threads or os.cpu_count() or 1

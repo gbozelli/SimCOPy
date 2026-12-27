@@ -25,6 +25,6 @@ class Photodiode:
                                thermal=c.thermal_noise_density, shot=c.shot_noise)
         h = lowpass_response(grid.freq, c.bandwidth_factor * self.symbol_rate,
                              c.filter_type, c.filter_order)
-        out = apply_response(i + noise, h)
+        out = apply_response(i + noise, h, ctx.device)
         return Signal(samples=out.astype(complex)[None, :], grid=grid, domain=Domain.ELECTRICAL,
                       geometry=x.geometry, symbol_rate=self.symbol_rate, channel_id=x.channel_id)

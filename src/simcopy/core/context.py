@@ -15,6 +15,7 @@ def _stable_key(k: int | str) -> int:
 class SimContext:
     grid: TimeGrid
     root_seed: int
+    device: str = "cpu"               # onde rodam os filtros na FFT (simulation.device)
 
     def rng_for(self, *keys: int | str) -> np.random.Generator:
         """Stream determinístico e independente por (canal, bloco, papel)."""

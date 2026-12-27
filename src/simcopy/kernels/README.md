@@ -299,7 +299,11 @@ O campo volta para complex128 na saída do bloco da fibra ('components/link/fibe
 
 ##### GPU
 
-Com `device = "gpu"`, o laço do SSFM roda no CuPy ('core/device.py'): o campo e a frequência vão para a placa no começo da fibra, os operadores lineares e a parte não linear são calculados lá, e o campo volta para o processador no fim (e em cada posição pedida). O sorteio da PMD continua no processador, com o mesmo gerador, e só a matriz 2×2 vai para a placa. O resto da cadeia não muda.
+Com `device = "gpu"`, o laço do SSFM roda no CuPy ('core/device.py'): o campo e a frequência vão para a placa no começo da fibra, os operadores lineares e a parte não linear são calculados lá, e o campo volta para o processador no fim (e em cada posição pedida). O sorteio da PMD continua no processador, com o mesmo gerador, e só a matriz 2×2 vai para a placa.
+
+Os outros filtros na FFT também vão para a GPU com `device = "gpu"` (`filter_in_frequency`, em 'core/device.py'): os passa-baixas elétricos ('common/filters.py'), os filtros ópticos do mux e do demux ('link/wdm.py'), a compensação da dispersão e o filtro casado ('components/rx/dsp.py') e a reamostragem do ADC ('rx/adc.py'). Cada um leva o sinal para a placa, faz a FFT, o produto e a inversa, e traz o resultado de volta; o resto do bloco continua no processador. Em precisão dupla, o resultado fica a 10⁻¹³ do processador. Os sorteios não mudam.
+
+No 400ZR com 4 canais e 2¹⁶ símbolos, com a fibra na GPU em precisão simples e os estágios em sequência (`threads = 1`), os tempos somados dos quatro canais caem de 3,64 para 2,54 s no receptor (front-end), de 0,81 para 0,44 s na compensação da dispersão, de 0,67 para 0,33 s no demux, de 0,85 para 0,52 s no mux e de 4,33 para 3,21 s no modulador; a simulação, de 25,3 para 21,7 s. O ganho é menor que o da FFT porque o sinal vai e volta da placa a cada filtro, e a resposta de Bessel dos passa-baixas continua calculada no processador. O SNR dos quatro canais não muda nas quatro casas decimais.
 
 Numa GeForce GTX 1650, com o campo (2, 2²²) do 400ZR completo e 125 km a 0 dBm, a fibra leva 56,6 s no processador em precisão dupla, 37,0 s em simples, 5,3 s na GPU em dupla e 1,6 s na GPU em simples. As GeForce fazem contas em precisão dupla a 1/32 da velocidade da simples, mas o SSFM é limitado pela memória, e a dupla na GPU fica só 3 vezes mais lenta que a simples.
 

@@ -4,6 +4,7 @@ import pytest
 from simcopy.config.io import load
 from simcopy.config.resolve import resolve
 from simcopy.core.context import SimContext
+from simcopy.core.device import gpu_available
 from simcopy.pipelines.runner import _execute, build, prune, run, with_value
 
 EXAMPLES = Path(__file__).resolve().parents[4] / "examples"
@@ -101,3 +102,24 @@ def test_stage_without_input_is_refused(threads, missing):
     pipeline = [("a", lambda x, ctx: 1, ()), ("b", lambda x, ctx: x + 1, (missing,))]
     with pytest.raises(KeyError, match=missing):
         _execute(pipeline, SimContext(grid=None, root_seed=0), {}, threads)
+
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("gpu", marks=pytest.mark.skipif(
+    not gpu_available(), reason="sem GPU CUDA ou sem CuPy"))])
+@pytest.mark.parametrize("threads", [1, 4])
+def test_context_carries_the_device(device, threads):
+    system, simulation = scenario("imdd_wdm_4ch.yaml", 512, ("simulation.device", device),
+                                  ("simulation.threads", threads))
+    assert run(system, simulation).context.device == device
+
+
+@pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+@pytest.mark.parametrize("name, n_symbols", [("imdd_wdm_4ch.yaml", 1024),
+                                             ("coerente_dp16qam.yaml", 2048)])
+@pytest.mark.parametrize("threads", [1, 4])
+def test_changing_the_device_runs_everything_again(name, n_symbols, threads):
+    system, simulation = scenario(name, n_symbols, ("simulation.threads", threads))
+    first = run(system, simulation)
+    _, on_gpu = with_value(system, simulation, "simulation.device", "gpu")
+    assert not any(s.reused for s in run(system, on_gpu, first).stages)

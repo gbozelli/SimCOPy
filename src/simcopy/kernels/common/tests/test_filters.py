@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from simcopy.core.device import gpu_available
 from simcopy.kernels.common.filters import lowpass_response, noise_bandwidth, apply_response
 
 KINDS = ["bessel"]
@@ -67,3 +68,21 @@ def test_apply_response_keeps_dc_and_cuts_high_tone(kind, order):
     high = apply_response(np.cos(2 * np.pi * (200 * fs / n) * t), h)
     assert low == pytest.approx(np.full(n, 2.0), abs=1e-12)
     assert np.max(np.abs(high)) < 0.05
+
+
+
+gpu = pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+
+
+@gpu
+@pytest.mark.parametrize("order", [1, 4])
+@pytest.mark.parametrize("n", [1000, 2**14])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_response_on_the_gpu_matches_the_cpu(order, n, seed):
+    f = np.fft.fftfreq(n, 1 / 256e9)
+    h = lowpass_response(f, 20e9, "bessel", order)
+    x = np.random.default_rng(seed).standard_normal(n)
+    got = apply_response(x, h, "gpu")
+    assert isinstance(got, np.ndarray)
+    assert got.dtype == np.float64
+    assert got == pytest.approx(apply_response(x, h), abs=1e-13 * float(np.max(np.abs(x))))

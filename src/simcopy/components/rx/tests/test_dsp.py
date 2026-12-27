@@ -3,6 +3,7 @@ import pytest
 
 from simcopy.components.rx.dsp import DispersionCompensator, FrequencyOffsetCompensator, MatchedFilter
 from simcopy.core.context import SimContext
+from simcopy.core.device import gpu_available
 from simcopy.core.signal import Domain, Signal, SignalError, SignalGeometry, TimeGrid
 from simcopy.kernels.common.mapping import map_bits
 from simcopy.kernels.tx.pulse_shaping import root_raised_cosine_response, shape_pulses
@@ -107,3 +108,18 @@ def test_dsp_blocks_keep_identity(block, n_pol):
     y = block(x, CTX)
     assert (y.domain, y.n_pol, y.channel_id, y.geometry, y.grid) == \
         (x.domain, x.n_pol, x.channel_id, x.geometry, x.grid)
+
+
+
+@pytest.mark.skipif(not gpu_available(), reason="sem GPU CUDA ou sem CuPy")
+@pytest.mark.parametrize("block", [DispersionCompensator(1.7e-23, beta3_length=1e-37),
+                                   DispersionCompensator(-2e-24, frequency_shift=5e9),
+                                   MatchedFilter(RS, 0.1), MatchedFilter(RS, 0.5)])
+@pytest.mark.parametrize("n_pol", [1, 2])
+@pytest.mark.parametrize("seed", [0, 1])
+def test_block_on_the_gpu_matches_the_cpu(block, n_pol, seed):
+    x = noise(n_pol, seed)
+    cpu = block(x, CTX).samples
+    gpu = block(x, SimContext(grid=GRID, root_seed=1, device="gpu")).samples
+    assert isinstance(gpu, np.ndarray)
+    assert gpu == pytest.approx(cpu, abs=1e-13 * float(np.max(np.abs(cpu))))

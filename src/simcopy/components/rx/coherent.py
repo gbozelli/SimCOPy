@@ -65,8 +65,8 @@ class CoherentFrontEnd:
                                                    ctx.rng_for(self.id, role),
                                                    thermal=c.thermal_noise_density,
                                                    shot=c.shot_noise))
-            in_phase = apply_response(currents[0] - currents[1], h)
-            quadrature = apply_response(currents[2] - currents[3], h)
+            in_phase = apply_response(currents[0] - currents[1], h, ctx.device)
+            quadrature = apply_response(currents[2] - currents[3], h, ctx.device)
             out.append(in_phase + 1j * quadrature)
         return Signal(samples=np.array(out), grid=grid, domain=Domain.ELECTRICAL,
                       geometry=replace(signal.geometry, n_pol=self.n_pol),
